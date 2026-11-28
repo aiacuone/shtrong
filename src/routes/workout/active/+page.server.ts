@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { listExercises } from '$lib/server/exercises';
+import { EQUIPMENT, MUSCLE_GROUPS, listExercises } from '$lib/server/exercises';
 import { getActiveWorkout, requireUser } from '$lib/server/util';
 import { getWorkoutState } from '$lib/server/workouts';
 import type { PageServerLoad } from './$types';
@@ -14,5 +14,5 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 		listExercises(user.id)
 	]);
 	if (!workout) redirect(303, '/routines');
-	return { workout, exercises };
+	return { workout, exercises, muscleGroups: MUSCLE_GROUPS, equipment: EQUIPMENT };
 };

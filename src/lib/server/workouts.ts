@@ -42,6 +42,15 @@ export async function getWorkoutState(
 	const w = await getOwnedWorkout(userId, workoutId);
 	if (!w) return null;
 
+	let routineName: string | null = null;
+	if (w.routineId) {
+		const [r] = await db
+			.select({ name: schema.routine.name })
+			.from(schema.routine)
+			.where(eq(schema.routine.id, w.routineId));
+		routineName = r?.name ?? null;
+	}
+
 	const rows = await workoutExercises(w.id);
 	const { sets, hits } = await loadSetsAndHits(rows.map((r) => r.we.id));
 
@@ -59,6 +68,7 @@ export async function getWorkoutState(
 	return {
 		id: w.id,
 		name: w.name,
+		routineName,
 		notes: w.notes,
 		status: w.status,
 		startedAt: w.startedAt.toISOString(),
@@ -272,6 +282,7 @@ export type Op =
 	| { op: 'rename'; name: string; notes?: string | null }
 	| { op: 'addExercise'; exerciseId: string }
 	| { op: 'removeExercise'; weId: string }
+	| { op: 'replaceExercise'; weId: string; exerciseId: string }
 	| { op: 'moveExercise'; weId: string; dir: 'up' | 'down' }
 	| { op: 'updateExercise'; weId: string; patch: ExercisePatch }
 	| { op: 'addSet'; weId: string }
@@ -411,6 +422,44 @@ export async function applyOp(userId: string, workoutId: string, op: Op): Promis
 				await tx.delete(schema.workoutExercise).where(eq(schema.workoutExercise.id, op.weId));
 				await renumberExercises(tx, w.id);
 				break;
+
+			case 'replaceExercise': {
+				const old = await ownedWe(tx, w.id, op.weId);
+				if (old.exerciseId === op.exerciseId) break;
+				if (w.restWeId === op.weId) Object.assign(bump, clearRest());
+				await tx.delete(schema.workoutExercise).where(eq(schema.workoutExercise.id, op.weId));
+				// Fresh card with one empty set, in the same position as the one it replaces.
+				const newWeId = await addExerciseTx(tx, userId, w.id, op.exerciseId, { sets: 1 });
+				await tx
+					.update(schema.workoutExercise)
+					.set({ position: old.position })
+					.where(eq(schema.workoutExercise.id, newWeId));
+				await renumberExercises(tx, w.id);
+				// Keep the routine in step, so the new exercise is there next time.
+				if (w.routineId) {
+					const [item] = await tx
+						.select({ id: schema.routineExercise.id })
+						.from(schema.routineExercise)
+						.where(
+							and(
+								eq(schema.routineExercise.routineId, w.routineId),
+								eq(schema.routineExercise.exerciseId, old.exerciseId)
+							)
+						)
+						.limit(1);
+					if (item) {
+						await tx
+							.update(schema.routineExercise)
+							.set({ exerciseId: op.exerciseId, cableHeight: null, seatHeight: null, support: null, hitMethods: [] })
+							.where(eq(schema.routineExercise.id, item.id));
+						await tx
+							.update(schema.routine)
+							.set({ updatedAt: new Date() })
+							.where(eq(schema.routine.id, w.routineId));
+					}
+				}
+				break;
+			}
 
 			case 'moveExercise': {
 				const list = await tx

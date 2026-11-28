@@ -6,8 +6,14 @@
 	let {
 		exercises,
 		onpick,
-		exclude = []
-	}: { exercises: Ex[]; onpick: (ex: Ex) => void; exclude?: string[] } = $props();
+		exclude = [],
+		oncreate
+	}: {
+		exercises: Ex[];
+		onpick: (ex: Ex) => void;
+		exclude?: string[];
+		oncreate?: () => void;
+	} = $props();
 
 	let q = $state('');
 	let group = $state('');
@@ -42,6 +48,11 @@
 			</button>
 		{/each}
 	</div>
+	{#if oncreate}
+		<button type="button" class="create" onclick={oncreate}>
+			<Icon name="plus" size={18} />Create new exercise
+		</button>
+	{/if}
 	<ul class="list">
 		{#each filtered as ex (ex.id)}
 			<li>
@@ -92,6 +103,20 @@
 		background: var(--chrome);
 		border-color: var(--lime);
 		color: var(--lime);
+	}
+	.create {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		width: 100%;
+		padding: 0.75rem 0.85rem;
+		border: 1.5px dashed var(--lime);
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--lime) 8%, transparent);
+		color: var(--lime);
+		font: inherit;
+		font-weight: 800;
+		cursor: pointer;
 	}
 	.item {
 		display: grid;

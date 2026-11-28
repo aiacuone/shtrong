@@ -1,16 +1,24 @@
 export type ToastKind = 'ok' | 'error';
 
-export const toastState = $state({ message: '', kind: 'ok' as ToastKind });
+export type ToastAction = { label: string; run: () => void };
+
+export const toastState = $state({
+	message: '',
+	kind: 'ok' as ToastKind,
+	action: null as ToastAction | null
+});
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-export function toast(message: string, kind: ToastKind = 'ok') {
+export function toast(message: string, kind: ToastKind = 'ok', action: ToastAction | null = null) {
 	toastState.message = message;
 	toastState.kind = kind;
+	toastState.action = action;
 	clearTimeout(timer);
 	timer = setTimeout(() => {
 		toastState.message = '';
-	}, 4200);
+		toastState.action = null;
+	}, action ? 8000 : 4200);
 }
 
 const ERROR_KEYS = ['error', 'importError', 'measureImportError'] as const;

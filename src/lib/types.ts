@@ -73,6 +73,7 @@ export type WorkoutExerciseState = {
 export type WorkoutState = {
 	id: string;
 	name: string;
+	routineName: string | null;
 	notes: string | null;
 	status: 'in_progress' | 'completed' | 'discarded';
 	startedAt: string;
