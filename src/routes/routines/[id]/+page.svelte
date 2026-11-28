@@ -251,7 +251,7 @@
 					<header>
 						<a class="title-link" href="/exercises/{item.exerciseId}?from=/routines/{data.routine.id}">
 							<span class="ex-name">{item.name}</span>
-							<span class="meta"><Icon name="chart" size={14} /> {item.muscleGroup} · {count} {count === 1 ? 'set' : 'sets'}</span>
+							<span class="chart-ic"><Icon name="chart" size={16} /></span>
 						</a>
 						<button type="button" class="icon-btn" aria-label="Exercise options" onclick={() => (menuFor = item.id)}>
 							<Icon name="more" />
@@ -264,15 +264,45 @@
 						<input type="hidden" name="targetWeight" value={weightOf(item)} />
 					</form>
 
-					<div class="sets" role="table" aria-label="{item.name} sets">
-						<div class="srow cols" role="row">
-							<span role="columnheader">Set</span>
-							<span role="columnheader">{unit}</span>
-							<span role="columnheader">Reps</span>
-						</div>
+					<div class="extras">
+						<span>Reps</span>
+						<input
+							form="rt-{item.id}"
+							name="repMin"
+							type="text"
+							inputmode="numeric"
+							autocomplete="off"
+							aria-label="Minimum reps"
+							placeholder="8"
+							data-select-all
+							data-target
+							data-target-group={item.id}
+							value={reps.min}
+							onfocus={selectAll}
+							onpointerup={selectAll}
+						/>
+						<span aria-hidden="true">–</span>
+						<input
+							form="rt-{item.id}"
+							name="repMax"
+							type="text"
+							inputmode="numeric"
+							autocomplete="off"
+							aria-label="Maximum reps"
+							placeholder="12"
+							data-select-all
+							data-target
+							data-target-group={item.id}
+							value={reps.max}
+							onfocus={selectAll}
+							onpointerup={selectAll}
+						/>
+					</div>
+
+					<div class="sets" role="list" aria-label="{item.name} sets">
 						{#each Array(count) as _, n (n)}
-							<div class="srow" role="row">
-								<span class="type">{n + 1}</span>
+							<div class="srow" role="listitem">
+								<span class="idx">{n + 1}</span>
 								<input
 									class="input num"
 									inputmode="decimal"
@@ -287,6 +317,8 @@
 									onfocus={selectAll}
 									onpointerup={selectAll}
 								/>
+								<span class="unit">{unit}</span>
+								<span class="times" aria-hidden="true">×</span>
 								<span class="reps num">{reps.min || '8'}–{reps.max || '12'}</span>
 							</div>
 						{/each}
@@ -363,40 +395,6 @@
 
 					<footer>
 						<div class="tools">
-							<label class="chip range">
-								<span>Range</span>
-								<input
-									form="rt-{item.id}"
-									name="repMin"
-									type="text"
-									inputmode="numeric"
-									autocomplete="off"
-									aria-label="Minimum reps"
-									placeholder="8"
-									data-select-all
-									data-target
-									data-target-group={item.id}
-									value={reps.min}
-									onfocus={selectAll}
-									onpointerup={selectAll}
-								/>
-								<span class="dash" aria-hidden="true">–</span>
-								<input
-									form="rt-{item.id}"
-									name="repMax"
-									type="text"
-									inputmode="numeric"
-									autocomplete="off"
-									aria-label="Maximum reps"
-									placeholder="12"
-									data-select-all
-									data-target
-									data-target-group={item.id}
-									value={reps.max}
-									onfocus={selectAll}
-									onpointerup={selectAll}
-								/>
-							</label>
 							<ExerciseSetup
 								cableHeight={item.cableHeight}
 								seatHeight={item.seatHeight}
@@ -684,60 +682,71 @@
 	.title-link {
 		flex: 1;
 		min-width: 0;
-		display: grid;
-		gap: 0.1rem;
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
 		text-decoration: none;
 	}
 	.ex-name {
 		font-size: 1.12rem;
 		font-weight: 850;
 		font-stretch: 112%;
+		line-height: 1.2;
 		color: var(--link);
 		text-decoration: underline;
 		text-decoration-thickness: 1.5px;
 		text-underline-offset: 3px;
 		text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
 	}
-	.meta {
+	.chart-ic {
 		display: inline-flex;
+		margin-top: 0.15rem;
+		color: var(--link);
+	}
+	.extras {
+		display: flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: 0.2rem;
+		margin-top: 0.15rem;
 		font-size: 0.8rem;
 		color: var(--steel);
 	}
+	.extras input {
+		width: 1.8rem;
+		padding: 0;
+		border: 0;
+		border-bottom: 1px solid transparent;
+		border-radius: 0;
+		background: transparent;
+		color: var(--ink-2);
+		font: inherit;
+		font-weight: 700;
+		text-align: center;
+	}
+	.extras input:focus {
+		border-bottom-color: var(--lime);
+		outline: none;
+	}
 	.sets {
 		display: grid;
-		gap: 0.05rem;
-		margin-top: 0.4rem;
+		gap: 0.1rem;
+		margin-top: 0.35rem;
 	}
 	.srow {
 		display: grid;
-		grid-template-columns: 2.2rem 5.2rem 5.2rem;
+		grid-template-columns: 2.2rem 4.2rem 1.6rem 1.2rem 1fr;
 		align-items: center;
-		gap: 0.35rem;
-		padding: 0.02rem 0;
+		min-height: 34px;
 	}
-	.srow.cols {
-		font-size: 0.68rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--steel);
-		text-align: center;
-	}
-	.type {
-		display: grid;
-		place-items: center;
-		height: 32px;
-		border-radius: var(--radius-sm);
-		background: var(--paper-2);
+	.idx {
 		font-weight: 850;
+		color: var(--steel);
 	}
 	.srow .input {
 		min-height: 32px;
-		padding: 0.1rem;
-		text-align: center;
-		font-weight: 750;
+		padding: 0.1rem 0.35rem 0.1rem 0;
+		text-align: right;
+		font-weight: 800;
 		background: transparent;
 		border-color: transparent;
 		box-shadow: none;
@@ -746,10 +755,14 @@
 		border-color: var(--lime);
 		box-shadow: none;
 	}
-	.reps {
-		text-align: center;
+	.unit,
+	.times {
+		font-size: 0.78rem;
 		color: var(--steel);
-		font-weight: 600;
+	}
+	.reps {
+		font-weight: 700;
+		color: var(--ink-2);
 	}
 	.set-actions {
 		display: flex;
@@ -773,41 +786,6 @@
 		gap: 0.15rem 0.35rem;
 		min-width: 0;
 	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		min-height: 1.5rem;
-	}
-	.chip span {
-		font-size: 0.66rem;
-		font-weight: 750;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--steel);
-	}
-	.chip input {
-		width: 2.2rem;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
-		font-size: 0.88rem;
-		font-weight: 700;
-		text-align: center;
-	}
-	.chip input:focus {
-		outline: none;
-	}
-	.chip .dash {
-		font-size: 0.88rem;
-		font-weight: 700;
-		letter-spacing: 0;
-		text-transform: none;
-		color: var(--ink-2);
-	}
-
 	.hits {
 		display: flex;
 		flex-wrap: wrap;

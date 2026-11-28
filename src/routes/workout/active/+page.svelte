@@ -6,8 +6,10 @@
 	import ExerciseHistory from '$lib/components/ExerciseHistory.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import ExerciseForm from '$lib/components/ExerciseForm.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { HIT_METHODS } from '$lib/hit';
+	import { toast } from '$lib/toast.svelte';
 	import type { Session, WorkoutExerciseState } from '$lib/types';
 	import { formatDuration } from '$lib/units';
 	import { WakeLock } from '$lib/wakelock.svelte';
@@ -30,6 +32,9 @@
 	let root: HTMLElement | undefined = $state();
 	let picking = $state(false);
 	let menuFor = $state<WorkoutExerciseState | null>(null);
+	let replacing = $state<WorkoutExerciseState | null>(null);
+	let creatingFor = $state<WorkoutExerciseState | null>(null);
+	let createBusy = $state(false);
 	let hitFor = $state<WorkoutExerciseState | null>(null);
 	let historyFor = $state<{ id: string; name: string } | null>(null);
 	let history = $state<Session[] | null>(null);
@@ -96,6 +101,39 @@
 		session.send({ op: 'addExercise', exerciseId: ex.id }).then(() => {
 			requestAnimationFrame(() => root?.querySelector('.cards > li:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 		});
+	}
+
+	async function replaceWith(we: WorkoutExerciseState, ex: { id: string; name: string }) {
+		replacing = null;
+		creatingFor = null;
+		const oldId = we.exerciseId;
+		const oldName = we.name;
+		await session.send({ op: 'replaceExercise', weId: we.id, exerciseId: ex.id });
+		const now = session.state.exercises.find((e) => e.exerciseId === ex.id);
+		toast(`Replaced ${oldName} with ${ex.name}${session.state.routineName ? ` in ${session.state.routineName}` : ''}`, 'ok', {
+			label: 'Undo',
+			run: () => {
+				if (now) session.send({ op: 'replaceExercise', weId: now.id, exerciseId: oldId });
+			}
+		});
+		invalidateAll();
+	}
+
+	async function createAndReplace(e: SubmitEvent) {
+		e.preventDefault();
+		const we = creatingFor;
+		if (!we || createBusy) return;
+		createBusy = true;
+		try {
+			const res = await fetch('/api/exercises', { method: 'POST', body: new FormData(e.currentTarget as HTMLFormElement) });
+			if (!res.ok) {
+				toast((await res.json().catch(() => null))?.message ?? 'Could not create the exercise', 'error');
+				return;
+			}
+			await replaceWith(we, await res.json());
+		} finally {
+			createBusy = false;
+		}
 	}
 
 	function addHit(methodKey: string) {
@@ -205,6 +243,9 @@
 			<button class="btn" onclick={() => { const target = we; menuFor = null; openHistory(target); }}>
 				<Icon name="chart" size={18} />History & graphs
 			</button>
+			<button class="btn" onclick={() => { const target = we; menuFor = null; replacing = target; }}>
+				<Icon name="reps" size={18} />Replace exercise
+			</button>
 			<button
 				class="btn danger"
 				onclick={() => {
@@ -217,6 +258,28 @@
 				<Icon name="trash" size={18} />Remove exercise
 			</button>
 		</div>
+	{/if}
+</Sheet>
+
+<Sheet open={!!replacing} title={replacing ? `Replace ${replacing.name}` : ''} onclose={() => (replacing = null)}>
+	{#if replacing}
+		{@const we = replacing}
+		<p class="hint">Starts fresh with no sets logged.{w.routineName ? ` The ${w.routineName} routine is updated too, so the new exercise stays for next time.` : ''}</p>
+		<ExercisePicker
+			exercises={data.exercises}
+			exclude={w.exercises.map((e) => e.exerciseId)}
+			onpick={(ex) => replaceWith(we, ex)}
+			oncreate={() => { creatingFor = we; replacing = null; }}
+		/>
+	{/if}
+</Sheet>
+
+<Sheet open={!!creatingFor} title="New exercise" onclose={() => (creatingFor = null)}>
+	{#if creatingFor}
+		<form class="stack" onsubmit={createAndReplace}>
+			<ExerciseForm muscleGroups={data.muscleGroups} equipment={data.equipment} />
+			<button class="btn primary block" disabled={createBusy}>Create and replace {creatingFor.name}</button>
+		</form>
 	{/if}
 </Sheet>
 
@@ -446,6 +509,11 @@
 		border: 1.5px dashed var(--line-strong);
 		border-radius: var(--radius);
 		text-align: center;
+		color: var(--steel);
+	}
+	.hint {
+		margin: 0 0 0.75rem;
+		font-size: 0.85rem;
 		color: var(--steel);
 	}
 	.workout-actions {

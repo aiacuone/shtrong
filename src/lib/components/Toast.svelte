@@ -26,7 +26,20 @@
 	class:raised
 	role={toastState.kind === 'error' ? 'alert' : 'status'}
 >
-	{toastState.message}
+	<span>{toastState.message}</span>
+	{#if toastState.action}
+		{@const action = toastState.action}
+		<button
+			type="button"
+			class="undo"
+			onclick={() => {
+				const run = action.run;
+				toastState.message = '';
+				toastState.action = null;
+				run();
+			}}>{action.label}</button
+		>
+	{/if}
 </div>
 
 <style>
@@ -46,6 +59,22 @@
 		box-shadow: var(--shadow);
 		transform: translateX(-50%);
 		animation: rise 0.25s var(--ease);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.toast:not(:popover-open) {
+		display: none;
+	}
+	.undo {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font: inherit;
+		font-weight: 800;
+		padding: 0.2rem 0.4rem;
+		cursor: pointer;
 	}
 	.toast.lift {
 		bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 0.85rem);
