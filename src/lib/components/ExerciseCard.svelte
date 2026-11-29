@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { onDismiss } from '$lib/dismiss';
-	import { setSummary } from '$lib/format';
+		import { setSummary } from '$lib/format';
 	import { HIT_METHODS, hitMethod } from '$lib/hit';
 	import { composeRepRange, parseRepRange } from '$lib/rep-range';
 	import type { SetType, SetView, WorkoutExerciseState } from '$lib/types';
@@ -11,6 +10,7 @@
 	import HitBlock from './HitBlock.svelte';
 	import Icon from './Icon.svelte';
 	import Rating from './Rating.svelte';
+	import Sheet from './Sheet.svelte';
 	import RestTimer from './RestTimer.svelte';
 	import NotePoints from './NotePoints.svelte';
 	import SessionNote from './SessionNote.svelte';
@@ -53,7 +53,6 @@
 
 	let shake = $state<string | null>(null);
 	let addOpen = $state(false);
-	let addMenu: HTMLElement | undefined = $state();
 	let cableInput: HTMLInputElement | undefined = $state();
 	let seatInput: HTMLInputElement | undefined = $state();
 	let supportInput: HTMLInputElement | undefined = $state();
@@ -71,7 +70,6 @@
 		let n = 0;
 		return we.sets.map((s) => (s.type === 'warmup' ? 'W' : String(++n)));
 	});
-	const doneCount = $derived(we.sets.filter((s) => s.completed).length);
 	const notesVisible = $derived(permanentOpen || sessionOpen || !!we.exerciseNotes || !!we.notes);
 	const showHeight = $derived(cableOpen || !!we.cableHeight);
 	const showSeat = $derived(seatOpen || !!we.seatHeight);
@@ -79,17 +77,8 @@
 	const showPermanent = $derived(permanentOpen || !!we.exerciseNotes);
 	const showSession = $derived(sessionOpen || !!we.notes);
 	const canAddHit = $derived(we.hits.length < HIT_METHODS.length);
-	const showAdd = $derived(!showHeight || !showSeat || !showSupport || !showPermanent || !showSession || canAddHit);
 	const repParts = $derived(parseRepRange(we.repRange));
 	const hitColor = $derived(we.hits[0] ? hitMethod(we.hits[0].methodKey).color : null);
-
-	$effect(() => {
-		if (!addOpen) return;
-		return onDismiss(
-			(target) => !!addMenu?.contains(target as Node),
-			() => (addOpen = false)
-		);
-	});
 
 	function updateSet(set: SetView, patch: Partial<SetView>) {
 		Object.assign(set, patch);
@@ -150,7 +139,7 @@
 	<header>
 		<button type="button" class="title" onclick={onhistory}>
 			<span class="name">{we.name}</span>
-			<span class="meta"><Icon name="chart" size={14} /> {we.muscleGroup} · {doneCount}/{we.sets.length} sets</span>
+			<span class="chart-ic" aria-hidden="true"><Icon name="chart" size={16} /></span>
 		</button>
 		<button type="button" class="icon-btn" aria-label="Exercise options" onclick={onmenu}><Icon name="more" /></button>
 	</header>
@@ -165,6 +154,33 @@
 		</div>
 	{/if}
 
+	<div class="extras">
+		<span>Reps</span>
+		<input
+			bind:this={repMinInput}
+			type="text"
+			inputmode="numeric"
+			autocomplete="off"
+			aria-label="Minimum reps"
+			placeholder="8"
+			value={repParts.min}
+			onchange={commitRepRange}
+			onblur={commitRepRange}
+		/>
+		<span aria-hidden="true">–</span>
+		<input
+			bind:this={repMaxInput}
+			type="text"
+			inputmode="numeric"
+			autocomplete="off"
+			aria-label="Maximum reps"
+			placeholder="12"
+			value={repParts.max}
+			onchange={commitRepRange}
+			onblur={commitRepRange}
+		/>
+	</div>
+
 	<RestTimer endsAt={restEndsAt} total={restTotal} {offsetMs} {idleSec} onedit={onrest} />
 
 	{#if we.previous?.notes}
@@ -174,17 +190,10 @@
 		</div>
 	{/if}
 
-	<div class="sets" role="table" aria-label="{we.name} sets">
-		<div class="row head" role="row">
-			<span role="columnheader">Set</span>
-			<span role="columnheader">Previous</span>
-			<span role="columnheader">{unit}</span>
-			<span role="columnheader">Reps</span>
-			<span role="columnheader" class="sr">Done</span>
-		</div>
+	<div class="sets" role="list" aria-label="{we.name} sets">
 		{#each we.sets as set, i (set.id)}
 			{@const p = we.previous?.sets[i]}
-			<div class="row" class:done={set.completed} class:shake={shake === set.id} role="row">
+			<div class="row" class:done={set.completed} class:shake={shake === set.id} role="listitem">
 				<button
 					type="button"
 					class="type {set.type}"
@@ -192,14 +201,6 @@
 					onclick={() => updateSet(set, { type: NEXT_TYPE[set.type] })}
 				>
 					{set.type === 'failure' ? 'F' : labels[i]}
-				</button>
-				<button
-					type="button"
-					class="prev num"
-					disabled={!p || set.completed}
-					onclick={() => p && updateSet(set, { weightKg: p.weightKg, reps: p.reps })}
-				>
-					{p ? setSummary(p, unit) : '—'}
 				</button>
 				<input
 					class="input num"
@@ -211,6 +212,8 @@
 					onpointerup={selectAll}
 					onchange={(e) => updateSet(set, { weightKg: displayToKg(e.currentTarget.value, unit) })}
 				/>
+				<span class="unit">{unit}</span>
+				<span class="times" aria-hidden="true">×</span>
 				<input
 					class="input num"
 					inputmode="numeric"
@@ -223,6 +226,14 @@
 				/>
 				<button
 					type="button"
+					class="prev num"
+					disabled={!p || set.completed}
+					onclick={() => p && updateSet(set, { weightKg: p.weightKg, reps: p.reps })}
+				>
+					{p ? setSummary(p, unit) : '—'}
+				</button>
+				<button
+					type="button"
 					class="check"
 					aria-label={set.completed ? 'Mark set not done' : 'Complete set'}
 					aria-pressed={set.completed}
@@ -232,15 +243,6 @@
 				</button>
 			</div>
 		{/each}
-	</div>
-
-	<div class="set-actions">
-		<button type="button" class="btn sm ghost" onclick={() => session.send({ op: 'addSet', weId: we.id })}>
-			<Icon name="plus" size={16} />Add set
-		</button>
-		{#if we.sets.length > 0}
-			<button type="button" class="btn sm ghost muted" onclick={removeLastSet}>Remove set</button>
-		{/if}
 	</div>
 
 	{#each we.hits as hit (hit.id)}
@@ -273,32 +275,6 @@
 
 	<footer>
 		<div class="tools">
-			<label class="chip range">
-				<span>Range</span>
-				<input
-					bind:this={repMinInput}
-					type="text"
-					inputmode="numeric"
-					autocomplete="off"
-					aria-label="Minimum reps"
-					placeholder="8"
-					value={repParts.min}
-					onchange={commitRepRange}
-					onblur={commitRepRange}
-				/>
-				<span class="dash" aria-hidden="true">–</span>
-				<input
-					bind:this={repMaxInput}
-					type="text"
-					inputmode="numeric"
-					autocomplete="off"
-					aria-label="Maximum reps"
-					placeholder="12"
-					value={repParts.max}
-					onchange={commitRepRange}
-					onblur={commitRepRange}
-				/>
-			</label>
 			{#if showHeight}
 				<label class="chip">
 					<span>Height</span>
@@ -355,53 +331,67 @@
 					/>
 				</label>
 			{/if}
-			{#if showAdd}
-				<div class="note-actions" bind:this={addMenu}>
-					<button
-						type="button"
-						class="add-note"
-						aria-label="Add"
-						aria-expanded={addOpen}
-						aria-haspopup="menu"
-						onclick={() => (addOpen = !addOpen)}
-					>
-						<Icon name="plus" size={16} />
-					</button>
-					{#if addOpen}
-						<div class="note-pick" role="menu">
-							{#if !showHeight}
-								<button type="button" role="menuitem" onclick={() => addDetail('height')}>Height</button>
-							{/if}
-							{#if !showSeat}
-								<button type="button" role="menuitem" onclick={() => addDetail('seat')}>Seat</button>
-							{/if}
-							{#if !showSupport}
-								<button type="button" role="menuitem" onclick={() => addDetail('support')}>Support</button>
-							{/if}
-							{#if canAddHit}
-								<button
-									type="button"
-									role="menuitem"
-									onclick={() => {
-										addOpen = false;
-										onhit();
-									}}>HIT method</button
-								>
-							{/if}
-							{#if !showPermanent}
-								<button type="button" role="menuitem" onclick={() => addDetail('permanent')}>Sticky note</button>
-							{/if}
-							{#if !showSession}
-								<button type="button" role="menuitem" onclick={() => addDetail('session')}>Note</button>
-							{/if}
-						</div>
-					{/if}
-				</div>
-			{/if}
+			<button
+				type="button"
+				class="add-note"
+				aria-label="Add"
+				aria-haspopup="dialog"
+				onclick={() => (addOpen = true)}
+			>
+				<Icon name="plus" size={16} />
+			</button>
 		</div>
 		<Rating value={we.rating} onchange={(v) => updateExercise({ rating: v })} />
 	</footer>
 </article>
+
+<Sheet bind:open={addOpen} title={we.name}>
+	<div class="stack">
+		<button
+			type="button"
+			class="btn block"
+			onclick={() => {
+				addOpen = false;
+				session.send({ op: 'addSet', weId: we.id });
+			}}>Add set</button
+		>
+		{#if we.sets.length > 0}
+			<button
+				type="button"
+				class="btn block"
+				onclick={() => {
+					addOpen = false;
+					removeLastSet();
+				}}>Remove set</button
+			>
+		{/if}
+		{#if canAddHit}
+			<button
+				type="button"
+				class="btn block"
+				onclick={() => {
+					addOpen = false;
+					onhit();
+				}}>Add HIT method</button
+			>
+		{/if}
+		{#if !showPermanent}
+			<button type="button" class="btn block" onclick={() => addDetail('permanent')}>Add sticky note</button>
+		{/if}
+		{#if !showSession}
+			<button type="button" class="btn block" onclick={() => addDetail('session')}>Add note</button>
+		{/if}
+		{#if !showHeight}
+			<button type="button" class="btn block" onclick={() => addDetail('height')}>Set cable height</button>
+		{/if}
+		{#if !showSeat}
+			<button type="button" class="btn block" onclick={() => addDetail('seat')}>Set seat</button>
+		{/if}
+		{#if !showSupport}
+			<button type="button" class="btn block" onclick={() => addDetail('support')}>Set support</button>
+		{/if}
+	</div>
+</Sheet>
 
 <style>
 	.card {
@@ -434,8 +424,9 @@
 	.title {
 		flex: 1;
 		min-width: 0;
-		display: grid;
-		gap: 0.1rem;
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -453,11 +444,38 @@
 		text-underline-offset: 3px;
 		text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent);
 	}
-	.meta {
+	.chart-ic {
 		display: inline-flex;
+		margin-top: 0.15rem;
+		color: var(--link);
+	}
+	.extras {
+		display: flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: 0.2rem;
+		margin-top: 0.15rem;
 		font-size: 0.8rem;
+		color: var(--steel);
+	}
+	.extras input {
+		width: 1.8rem;
+		padding: 0;
+		border: 0;
+		border-bottom: 1px solid transparent;
+		border-radius: 0;
+		background: transparent;
+		color: var(--ink-2);
+		font: inherit;
+		font-weight: 700;
+		text-align: center;
+	}
+	.extras input:focus {
+		border-bottom-color: var(--lime);
+		outline: none;
+	}
+	.unit,
+	.times {
+		font-size: 0.78rem;
 		color: var(--steel);
 	}
 	.note {
@@ -472,26 +490,12 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 2.2rem max-content 5.2rem 4.4rem minmax(2.4rem, 1fr);
+		grid-template-columns: 2rem 3.6rem 1.5rem 1rem 3rem 1fr 2.4rem;
 		align-items: center;
-		gap: 0.35rem;
+		gap: 0;
 		padding: 0.02rem 0;
 		border-radius: var(--radius-sm);
 		position: relative;
-	}
-	.row.head {
-		font-size: 0.68rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--steel);
-		text-align: center;
-	}
-	.row.head span:nth-child(2) {
-		text-align: left;
-	}
-	.sr {
-		visibility: hidden;
 	}
 	.row.done {
 		background: var(--done);
@@ -501,10 +505,13 @@
 		animation: shake 0.4s;
 	}
 	.type {
+		justify-self: start;
+		width: 1.8rem;
 		height: 32px;
 		border: 0;
 		border-radius: var(--radius-sm);
-		background: var(--paper-2);
+		background: transparent;
+		color: var(--steel);
 		font: inherit;
 		font-weight: 850;
 		cursor: pointer;
@@ -524,8 +531,9 @@
 		background: none;
 		color: var(--steel);
 		font: inherit;
-		font-size: 0.83rem;
-		text-align: left;
+		font-size: 0.75rem;
+		text-align: right;
+		padding-right: 0.4rem;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 		cursor: pointer;
@@ -535,8 +543,8 @@
 	}
 	.row .input {
 		min-height: 32px;
-		padding: 0.1rem;
-		text-align: center;
+		padding: 0.1rem 0.35rem 0.1rem 0;
+		text-align: right;
 		font-weight: 750;
 		background: transparent;
 		border-color: transparent;
@@ -568,11 +576,6 @@
 		background: var(--ok);
 		border-color: var(--ok);
 		color: var(--chrome);
-	}
-	.set-actions {
-		display: flex;
-		gap: 0.25rem;
-		margin-top: 0.2rem;
 	}
 	footer {
 		display: flex;
@@ -618,17 +621,6 @@
 		font-size: 0.88rem;
 		font-weight: 700;
 	}
-	.chip.range input {
-		width: 2.2rem;
-		text-align: center;
-	}
-	.chip .dash {
-		font-size: 0.88rem;
-		font-weight: 700;
-		letter-spacing: 0;
-		text-transform: none;
-		color: var(--ink-2);
-	}
 	.chip input:focus {
 		outline: none;
 	}
@@ -652,38 +644,6 @@
 	.notes.open {
 		margin-top: 0.65rem;
 	}
-	.note-actions {
-		position: relative;
-		justify-self: end;
-	}
-	.note-pick {
-		position: absolute;
-		left: 0;
-		bottom: calc(100% + 0.25rem);
-		z-index: 5;
-		display: grid;
-		min-width: 9.5rem;
-		padding: 0.25rem;
-		border: 1.5px solid var(--line-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		box-shadow: var(--shadow);
-	}
-	.note-pick button {
-		padding: 0.45rem 0.6rem;
-		border: 0;
-		border-radius: calc(var(--radius-sm) - 2px);
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
-		font-size: 0.88rem;
-		font-weight: 650;
-		text-align: left;
-		cursor: pointer;
-	}
-	.note-pick button:hover {
-		background: var(--paper-2);
-	}
 	.add-note {
 		display: inline-grid;
 		place-items: center;
@@ -696,8 +656,7 @@
 		color: var(--steel);
 		cursor: pointer;
 	}
-	.add-note:hover,
-	.add-note[aria-expanded='true'] {
+	.add-note:hover {
 		color: var(--ink);
 		background: var(--paper-2);
 	}
