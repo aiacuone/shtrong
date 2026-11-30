@@ -59,6 +59,45 @@
 	let supportInput: HTMLInputElement | undefined = $state();
 	let repMinInput: HTMLInputElement | undefined = $state();
 	let repMaxInput: HTMLInputElement | undefined = $state();
+	let confirmSetId = $state<string | null>(null);
+	const confirmSet = $derived(we.sets.find((x) => x.id === confirmSetId) ?? null);
+	const confirmIndex = $derived(confirmSet ? we.sets.indexOf(confirmSet) : -1);
+	const SWIPE_W = 84;
+	let openSwipeId = $state<string | null>(null);
+	let dragId = $state<string | null>(null);
+	let dragDx = $state(0);
+	let swipeOrigin: { x: number; y: number; base: number; active: boolean } | null = null;
+	function swipeX(id: string) {
+		return dragId === id ? dragDx : openSwipeId === id ? -SWIPE_W : 0;
+	}
+	function swipeStart(e: PointerEvent, id: string) {
+		if (e.pointerType === 'mouse') return;
+		swipeOrigin = { x: e.clientX, y: e.clientY, base: openSwipeId === id ? -SWIPE_W : 0, active: false };
+		if (openSwipeId && openSwipeId !== id) openSwipeId = null;
+	}
+	function swipeMove(e: PointerEvent, id: string) {
+		if (!swipeOrigin) return;
+		const dx = e.clientX - swipeOrigin.x;
+		const dy = e.clientY - swipeOrigin.y;
+		if (!swipeOrigin.active) {
+			if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+			swipeOrigin.active = true;
+			dragId = id;
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		}
+		dragDx = Math.max(-SWIPE_W, Math.min(0, swipeOrigin.base + dx));
+	}
+	function swipeEnd(id: string) {
+		if (swipeOrigin?.active && dragId === id) openSwipeId = dragDx < -SWIPE_W / 2 ? id : null;
+		dragId = null;
+		swipeOrigin = null;
+	}
+	function deleteConfirmed() {
+		if (!confirmSet) return;
+		session.send({ op: 'removeSet', setId: confirmSet.id });
+		openSwipeId = null;
+		confirmSetId = null;
+	}
 	let rateSetId = $state<string | null>(null);
 	const rateSet = $derived(we.sets.find((x) => x.id === rateSetId) ?? null);
 	const rateIndex = $derived(rateSet ? we.sets.indexOf(rateSet) : -1);
@@ -135,7 +174,7 @@
 
 	function removeLastSet() {
 		const target = [...we.sets].reverse().find((s) => !s.completed) ?? we.sets.at(-1);
-		if (target) session.send({ op: 'removeSet', setId: target.id });
+		if (target) confirmSetId = target.id;
 	}
 </script>
 
@@ -197,13 +236,30 @@
 	<div class="sets" role="list" aria-label="{we.name} sets">
 		{#each we.sets as set, i (set.id)}
 			{@const p = we.previous?.sets[i]}
+			<div class="swipe" class:moved={swipeX(set.id) < 0} role="listitem">
+				<button
+					type="button"
+					class="del"
+					style:width="{-swipeX(set.id)}px"
+					tabindex={swipeX(set.id) < 0 ? 0 : -1}
+					aria-label="Delete set {labels[i]}"
+					onclick={() => (confirmSetId = set.id)}
+				>
+					<Icon name="trash" size={16} /> Delete
+				</button>
 			<div
 				class="row"
 				class:done={set.completed}
 				class:shake={shake === set.id}
 				class:rated={!!set.rating}
 				style:--rate={ratingColor(set.rating)}
-				role="listitem"
+				style:transform="translateX({swipeX(set.id)}px)"
+				style:transition={dragId === set.id ? 'none' : 'transform 0.2s var(--ease)'}
+				onpointerdown={(e) => swipeStart(e, set.id)}
+				onpointermove={(e) => swipeMove(e, set.id)}
+				onpointerup={() => swipeEnd(set.id)}
+				onpointercancel={() => swipeEnd(set.id)}
+				role="presentation"
 			>
 				<button
 					type="button"
@@ -260,6 +316,7 @@
 				>
 					<Icon name="check" size={20} />
 				</button>
+			</div>
 			</div>
 		{/each}
 	</div>
@@ -364,6 +421,24 @@
 		</div>
 	</footer>
 </article>
+
+<Sheet
+	open={confirmSet != null}
+	title="Delete set {confirmIndex + 1}?"
+	onclose={() => (confirmSetId = null)}
+>
+	{#if confirmSet}
+		<p class="confirm-text">
+			{setSummary(confirmSet, unit)} will be removed from {we.name}. You can't undo this.
+		</p>
+	{/if}
+	{#snippet footer()}
+		<div class="confirm-actions">
+			<button type="button" class="btn block" onclick={() => (confirmSetId = null)}>Cancel</button>
+			<button type="button" class="btn danger block" onclick={deleteConfirmed}>Delete set</button>
+		</div>
+	{/snippet}
+</Sheet>
 
 <Sheet
 	open={rateSet != null}
@@ -603,6 +678,45 @@
 	.rate i.on {
 		background: var(--rate);
 		border-color: var(--rate);
+	}
+	.swipe {
+		position: relative;
+		overflow: hidden;
+		border-radius: var(--radius-sm);
+	}
+	.del {
+		position: absolute;
+		inset: 0 0 0 auto;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		padding: 0;
+		border: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		background: var(--danger);
+		color: var(--paper);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 700;
+		visibility: hidden;
+		cursor: pointer;
+	}
+	.swipe.moved .del {
+		visibility: visible;
+	}
+	.row {
+		touch-action: pan-y;
+	}
+	.confirm-text {
+		margin: 0;
+		color: var(--ink-2);
+	}
+	.confirm-actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
 	}
 	.rate-sheet {
 		display: grid;
