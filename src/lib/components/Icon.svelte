@@ -23,7 +23,12 @@
 		| 'copy'
 		| 'volume'
 		| 'reps'
-		| 'pencil';
+		| 'pencil'
+		| 'minus'
+		| 'pin'
+		| 'seat'
+		| 'hand'
+		| 'updown';
 
 	let { name, size = 22 }: { name: Name; size?: number } = $props();
 
@@ -52,7 +57,12 @@
 		copy: 'M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2M16 8h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-2',
 		volume: 'M5 19V10M12 19V5M19 19v-7',
 		reps: 'M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
-		pencil: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'
+		pencil: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
+		minus: 'M5 12h14',
+		pin: 'M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z',
+		seat: 'M6 4v9a2 2 0 0 0 2 2h9M4 21h16M8 15v6M16 15v6',
+		hand: 'M7 11V6a2 2 0 0 1 4 0v5M11 11V4a2 2 0 0 1 4 0v7M15 11V6a2 2 0 0 1 4 0v8a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l1 1',
+		updown: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4'
 	};
 </script>
 

@@ -257,6 +257,7 @@ export async function startWorkout(userId: string, routineId: string | null) {
 type SetPatch = Partial<{
 	weightKg: number | null;
 	reps: number | null;
+	rating: number | null;
 	completed: boolean;
 	type: SetType;
 }>;
@@ -532,6 +533,7 @@ export async function applyOp(userId: string, workoutId: string, op: Op): Promis
 				const next: Partial<typeof schema.setLog.$inferInsert> = {};
 				if ('weightKg' in p) next.weightKg = num(p.weightKg, 0, 2000);
 				if ('reps' in p) next.reps = num(p.reps, 0, 1000, true);
+				if ('rating' in p) next.rating = num(p.rating, 1, RATING_MAX, true);
 				if (p.type && ['normal', 'warmup', 'failure'].includes(p.type)) next.type = p.type;
 				if ('completed' in p) {
 					next.completed = !!p.completed;

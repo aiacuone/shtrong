@@ -5,7 +5,7 @@
 		value,
 		onchange,
 		size = 'md'
-	}: { value: number | null; onchange?: (v: number | null) => void; size?: 'sm' | 'md' } = $props();
+	}: { value: number | null; onchange?: (v: number | null) => void; size?: 'sm' | 'md' | 'lg' } = $props();
 </script>
 
 {#if onchange}
@@ -65,6 +65,15 @@
 		width: 12px;
 		height: 8px;
 		border-width: 1.2px;
+	}
+	.lg {
+		gap: 0.6rem;
+	}
+	.lg button {
+		width: 64px;
+		height: 26px;
+		border-width: 2px;
+		border-radius: 5px;
 	}
 	.static {
 		gap: 2px;

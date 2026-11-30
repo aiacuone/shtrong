@@ -10,6 +10,7 @@
 	import HitBlock from './HitBlock.svelte';
 	import Icon from './Icon.svelte';
 	import Rating from './Rating.svelte';
+	import { RATINGS, ratingColor, ratingLabel } from '$lib/format';
 	import Sheet from './Sheet.svelte';
 	import RestTimer from './RestTimer.svelte';
 	import NotePoints from './NotePoints.svelte';
@@ -58,6 +59,9 @@
 	let supportInput: HTMLInputElement | undefined = $state();
 	let repMinInput: HTMLInputElement | undefined = $state();
 	let repMaxInput: HTMLInputElement | undefined = $state();
+	let rateSetId = $state<string | null>(null);
+	const rateSet = $derived(we.sets.find((x) => x.id === rateSetId) ?? null);
+	const rateIndex = $derived(rateSet ? we.sets.indexOf(rateSet) : -1);
 	let permanentOpen = $state(false);
 	let sessionOpen = $state(false);
 	let cableOpen = $state(false);
@@ -70,12 +74,12 @@
 		let n = 0;
 		return we.sets.map((s) => (s.type === 'warmup' ? 'W' : String(++n)));
 	});
-	const notesVisible = $derived(permanentOpen || sessionOpen || !!we.exerciseNotes || !!we.notes);
+	const notesVisible = $derived(!!we.exerciseNotes || !!we.notes);
 	const showHeight = $derived(cableOpen || !!we.cableHeight);
 	const showSeat = $derived(seatOpen || !!we.seatHeight);
 	const showSupport = $derived(supportOpen || !!we.support);
-	const showPermanent = $derived(permanentOpen || !!we.exerciseNotes);
-	const showSession = $derived(sessionOpen || !!we.notes);
+	const showPermanent = $derived(!!we.exerciseNotes);
+	const showSession = $derived(!!we.notes);
 	const canAddHit = $derived(we.hits.length < HIT_METHODS.length);
 	const repParts = $derived(parseRepRange(we.repRange));
 	const hitColor = $derived(we.hits[0] ? hitMethod(we.hits[0].methodKey).color : null);
@@ -193,7 +197,14 @@
 	<div class="sets" role="list" aria-label="{we.name} sets">
 		{#each we.sets as set, i (set.id)}
 			{@const p = we.previous?.sets[i]}
-			<div class="row" class:done={set.completed} class:shake={shake === set.id} role="listitem">
+			<div
+				class="row"
+				class:done={set.completed}
+				class:shake={shake === set.id}
+				class:rated={!!set.rating}
+				style:--rate={ratingColor(set.rating)}
+				role="listitem"
+			>
 				<button
 					type="button"
 					class="type {set.type}"
@@ -224,6 +235,14 @@
 					onpointerup={selectAll}
 					onchange={(e) => updateSet(set, { reps: parseCount(e.currentTarget.value) })}
 				/>
+				<button
+					type="button"
+					class="rate"
+					aria-label={set.rating ? `Set rating: ${ratingLabel(set.rating)}` : 'Rate set'}
+					onclick={() => (rateSetId = set.id)}
+				>
+					{#each RATINGS as r (r.value)}<i class:on={!!set.rating && r.value <= set.rating}></i>{/each}
+				</button>
 				<button
 					type="button"
 					class="prev num"
@@ -260,6 +279,7 @@
 			bind:open={permanentOpen}
 			value={we.exerciseNotes}
 			sticky
+			exercise={we.name}
 			label="Sticky note"
 			placeholder="Form cues, setup, keep forever…"
 			onchange={(exerciseNotes) => updateExercise({ exerciseNotes })}
@@ -267,6 +287,7 @@
 		<SessionNote
 			bind:open={sessionOpen}
 			value={we.notes}
+			exercise={we.name}
 			label="Note"
 			placeholder="Changes for next time…"
 			onchange={(notes) => updateExercise({ notes })}
@@ -341,9 +362,36 @@
 				<Icon name="plus" size={16} />
 			</button>
 		</div>
-		<Rating value={we.rating} onchange={(v) => updateExercise({ rating: v })} />
 	</footer>
 </article>
+
+<Sheet
+	open={rateSet != null}
+	title="Rate set {rateIndex + 1} · {we.name}"
+	onclose={() => (rateSetId = null)}
+>
+	{#if rateSet}
+		<div class="rate-sheet">
+			<Rating
+				size="lg"
+				value={rateSet.rating}
+				onchange={(rating) => updateSet(rateSet, { rating })}
+			/>
+			<strong style:color={ratingColor(rateSet.rating)}>{ratingLabel(rateSet.rating) || 'Not rated'}</strong>
+			<span class="hint">Tap a pill to rate this set. Tap it again to clear.</span>
+			{#if rateSet.rating}
+				<button
+					type="button"
+					class="btn danger block"
+					onclick={() => {
+						updateSet(rateSet, { rating: null });
+						rateSetId = null;
+					}}>Clear rating</button
+				>
+			{/if}
+		</div>
+	{/if}
+</Sheet>
 
 <Sheet bind:open={addOpen} title={we.name}>
 	<div class="stack">
@@ -353,7 +401,7 @@
 			onclick={() => {
 				addOpen = false;
 				session.send({ op: 'addSet', weId: we.id });
-			}}>Add set</button
+			}}><Icon name="plus" size={20} />Add set</button
 		>
 		{#if we.sets.length > 0}
 			<button
@@ -362,7 +410,7 @@
 				onclick={() => {
 					addOpen = false;
 					removeLastSet();
-				}}>Remove set</button
+				}}><Icon name="minus" size={20} />Remove set</button
 			>
 		{/if}
 		{#if canAddHit}
@@ -372,23 +420,23 @@
 				onclick={() => {
 					addOpen = false;
 					onhit();
-				}}>Add HIT method</button
+				}}><Icon name="bolt" size={20} />Add HIT method</button
 			>
 		{/if}
 		{#if !showPermanent}
-			<button type="button" class="btn block" onclick={() => addDetail('permanent')}>Add sticky note</button>
+			<button type="button" class="btn block" onclick={() => addDetail('permanent')}><Icon name="pin" size={20} />Add sticky note</button>
 		{/if}
 		{#if !showSession}
-			<button type="button" class="btn block" onclick={() => addDetail('session')}>Add note</button>
+			<button type="button" class="btn block" onclick={() => addDetail('session')}><Icon name="pencil" size={20} />Add note</button>
 		{/if}
 		{#if !showHeight}
-			<button type="button" class="btn block" onclick={() => addDetail('height')}>Set cable height</button>
+			<button type="button" class="btn block" onclick={() => addDetail('height')}><Icon name="updown" size={20} />Set cable height</button>
 		{/if}
 		{#if !showSeat}
-			<button type="button" class="btn block" onclick={() => addDetail('seat')}>Set seat</button>
+			<button type="button" class="btn block" onclick={() => addDetail('seat')}><Icon name="seat" size={20} />Set seat</button>
 		{/if}
 		{#if !showSupport}
-			<button type="button" class="btn block" onclick={() => addDetail('support')}>Set support</button>
+			<button type="button" class="btn block" onclick={() => addDetail('support')}><Icon name="hand" size={20} />Set support</button>
 		{/if}
 	</div>
 </Sheet>
@@ -473,6 +521,13 @@
 		border-bottom-color: var(--lime);
 		outline: none;
 	}
+	.row .input:nth-of-type(2) {
+		padding-left: 0.1rem;
+		text-align: left;
+	}
+	.times {
+		justify-self: end;
+	}
 	.unit,
 	.times {
 		font-size: 0.78rem;
@@ -490,12 +545,15 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 2rem 3.6rem 1.5rem 1rem 3rem 1fr 2.4rem;
+		grid-template-columns: 2rem 2.6rem 1.2rem 0.7rem 1.8rem auto 1fr 2.4rem;
 		align-items: center;
-		gap: 0;
+		gap: 0.15rem;
 		padding: 0.02rem 0;
 		border-radius: var(--radius-sm);
 		position: relative;
+	}
+	.row.rated {
+		box-shadow: inset 4px 0 0 var(--rate);
 	}
 	.row.done {
 		background: var(--done);
@@ -523,6 +581,44 @@
 	.type.failure {
 		color: var(--danger);
 		background: var(--fail-bg);
+	}
+	.rate {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		margin-left: 0.3rem;
+		padding: 0.5rem 0.3rem;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.rate i {
+		display: block;
+		width: 9px;
+		height: 7px;
+		border: 1.2px solid var(--ink);
+		border-radius: 2px;
+		transform: skewX(-18deg);
+	}
+	.rate i.on {
+		background: var(--rate);
+		border-color: var(--rate);
+	}
+	.rate-sheet {
+		display: grid;
+		justify-items: center;
+		gap: 0.6rem;
+		padding: 0.5rem 0 0.25rem;
+	}
+	.rate-sheet strong {
+		font-size: 1.1rem;
+	}
+	.rate-sheet .hint {
+		color: var(--steel);
+		font-size: 0.8rem;
+	}
+	.rate-sheet .btn {
+		margin-top: 0.4rem;
 	}
 	.prev {
 		overflow: hidden;
@@ -655,6 +751,13 @@
 		background: transparent;
 		color: var(--steel);
 		cursor: pointer;
+	}
+	.stack :global(.btn.block) {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 0.75rem;
+		padding-left: 1rem;
 	}
 	.add-note:hover {
 		color: var(--ink);

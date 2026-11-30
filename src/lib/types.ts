@@ -15,6 +15,7 @@ export type SetView = {
 	type: SetType;
 	weightKg: number | null;
 	reps: number | null;
+	rating: number | null;
 	completed: boolean;
 };
 

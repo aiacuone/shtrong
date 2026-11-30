@@ -42,6 +42,7 @@ export async function loadSetsAndHits(workoutExerciseIds: string[]) {
 			type: s.type,
 			weightKg: s.weightKg,
 			reps: s.reps,
+			rating: s.rating,
 			completed: s.completed
 		});
 		sets.set(s.workoutExerciseId, list);

@@ -167,6 +167,7 @@ export const setLog = pgTable(
 			.default('normal'),
 		weightKg: doublePrecision('weight_kg'),
 		reps: integer('reps'),
+		rating: integer('rating'),
 		completed: boolean('completed').notNull().default(false),
 		completedAt: ts('completed_at')
 	},
