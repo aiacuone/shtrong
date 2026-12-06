@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import Elapsed from '$lib/components/Elapsed.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import RoutineCard from '$lib/components/RoutineCard.svelte';
 	import WorkoutCard from '$lib/components/WorkoutCard.svelte';
 	import { kgToDisplay } from '$lib/units';
@@ -8,6 +10,26 @@
 	let { data } = $props();
 	const unit = $derived(data.prefs?.weightUnit ?? 'kg');
 	const maxWeek = $derived(Math.max(1, ...data.stats.weeks));
+
+	const MAX = 4;
+	let editing = $state(false);
+	let order = $state<string[]>([]);
+
+	function editQuickStart() {
+		order = data.quickStart.filter((r) => r.pos != null).map((r) => r.id);
+		editing = true;
+	}
+	function toggle(id: string) {
+		order = order.includes(id) ? order.filter((x) => x !== id) : order.length < MAX ? [...order, id] : order;
+	}
+	function nudge(id: string, dir: -1 | 1) {
+		const i = order.indexOf(id);
+		const j = i + dir;
+		if (i < 0 || j < 0 || j >= order.length) return;
+		const next = [...order];
+		[next[i], next[j]] = [next[j], next[i]];
+		order = next;
+	}
 
 	const greeting = $derived.by(() => {
 		const h = new Date().getHours();
@@ -61,7 +83,12 @@
 		<section class="section">
 			<div class="row between">
 				<h2>Quick start</h2>
-				<a class="btn sm ghost" href="/routines">All routines</a>
+				<span class="qs-links">
+					{#if data.quickStart.length > 1}
+						<button type="button" class="btn sm ghost qs-edit" onclick={editQuickStart}>Edit</button>
+					{/if}
+					<a class="btn sm ghost" href="/routines">All routines</a>
+				</span>
 			</div>
 			{#if data.routines.length}
 				<div class="stack">
@@ -72,6 +99,44 @@
 			{/if}
 		</section>
 	{/if}
+
+	<Sheet bind:open={editing} title="Quick start">
+		<form
+			method="POST"
+			action="?/quickStart"
+			id="qs-form"
+			class="qs-form"
+			use:enhance={() => async ({ update }) => {
+				editing = false;
+				await update();
+			}}
+		>
+			<p class="muted">Pick up to {MAX} routines to show on Home. Use the arrows to reorder.</p>
+			<ul class="qs-list">
+				{#each [...order.map((id) => data.quickStart.find((r) => r.id === id)!), ...data.quickStart.filter((r) => !order.includes(r.id))] as r (r.id)}
+					{@const on = order.includes(r.id)}
+					{@const full = !on && order.length >= MAX}
+					<li class:dim={full}>
+						<button type="button" class="qs-row" disabled={full} aria-pressed={on} onclick={() => toggle(r.id)}>
+							<span class="qs-box" class:on><Icon name="check" size={16} /></span>
+							<span class="qs-pos">{on ? order.indexOf(r.id) + 1 : ''}</span>
+							<b>{r.name}</b>
+						</button>
+						{#if on}
+							<input type="hidden" name="id" value={r.id} />
+							<span class="qs-arrows">
+								<button type="button" aria-label="Move {r.name} up" disabled={order.indexOf(r.id) === 0} onclick={() => nudge(r.id, -1)}><Icon name="up" size={18} /></button>
+								<button type="button" aria-label="Move {r.name} down" disabled={order.indexOf(r.id) === order.length - 1} onclick={() => nudge(r.id, 1)}><Icon name="down" size={18} /></button>
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</form>
+		{#snippet footer()}
+			<button type="submit" form="qs-form" class="btn primary block">Save</button>
+		{/snippet}
+	</Sheet>
 
 	<section class="section">
 		<div class="row between">
@@ -89,6 +154,71 @@
 </div>
 
 <style>
+	.qs-links {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.qs-edit {
+		color: var(--link);
+	}
+	.qs-list {
+		list-style: none;
+		margin: 0.5rem 0 0;
+		padding: 0;
+	}
+	.qs-list li {
+		display: flex;
+		align-items: center;
+		border-bottom: 1px solid var(--line);
+	}
+	.qs-list li.dim {
+		opacity: 0.4;
+	}
+	.qs-row {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		min-height: 52px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		text-align: left;
+	}
+	.qs-box {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 6px;
+		border: 1.5px solid var(--line-strong);
+		color: transparent;
+	}
+	.qs-box.on {
+		background: var(--link);
+		border-color: var(--link);
+		color: #fff;
+	}
+	.qs-pos {
+		width: 1.2rem;
+		color: var(--steel);
+		font-weight: 800;
+	}
+	.qs-arrows {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.qs-arrows button {
+		width: 40px;
+		height: 40px;
+		border: 0;
+		background: none;
+		color: var(--ink-2);
+	}
+	.qs-arrows button:disabled {
+		opacity: 0.3;
+	}
 	.hero {
 		display: grid;
 		gap: 0.75rem;

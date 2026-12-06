@@ -105,6 +105,7 @@ export async function listRoutines(userId: string) {
 		id: r.id,
 		name: r.name,
 		notes: r.notes,
+		quickStartPos: r.quickStartPos,
 		exercises: items.filter((i) => i.routineId === r.id).map((i) => ({ name: i.name, sets: i.targetSets })),
 		variants: variantChoices(items.filter((i) => i.routineId === r.id), suggestions)
 	}));

@@ -80,6 +80,7 @@ export const routine = pgTable('routine', {
 		.references(() => user.id, { onDelete: 'cascade' }),
 	name: text('name').notNull(),
 	notes: text('notes'),
+	quickStartPos: integer('quick_start_pos'),
 	createdAt: ts('created_at').notNull().defaultNow(),
 	updatedAt: ts('updated_at').notNull().defaultNow()
 });
