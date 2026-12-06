@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import type { VariantChoice } from '$lib/server/routines';
 	import Icon from './Icon.svelte';
+	import StartRoutine from './StartRoutine.svelte';
 	import Sheet from './Sheet.svelte';
 
 	let {
@@ -10,7 +12,12 @@
 		canDelete = false,
 		href = `/routines/${routine.id}`
 	}: {
-		routine: { id: string; name: string; exercises: { name: string; sets: number }[] };
+		routine: {
+			id: string;
+			name: string;
+			exercises: { name: string; sets: number }[];
+			variants?: VariantChoice[];
+		};
 		canStart?: boolean;
 		canDelete?: boolean;
 		href?: string;
@@ -42,10 +49,13 @@
 		</button>
 	{/if}
 	{#if canStart && routine.exercises.length}
-		<form method="POST" action="/workout/start">
-			<input type="hidden" name="routineId" value={routine.id} />
-			<button class="start" aria-label="Start {routine.name}"><Icon name="play" size={18} /></button>
-		</form>
+		<StartRoutine routineId={routine.id} routineName={routine.name} variants={routine.variants ?? []}>
+			{#snippet children(btn)}
+				<button class="start" aria-label="Start {routine.name}" type={btn.type} onclick={btn.onclick}>
+					<Icon name="play" size={18} />
+				</button>
+			{/snippet}
+		</StartRoutine>
 	{/if}
 </article>
 

@@ -8,6 +8,7 @@
 	import HitBadge from '$lib/components/HitBadge.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import StartRoutine from '$lib/components/StartRoutine.svelte';
 	import { HIT_METHODS, hitMethod } from '$lib/hit';
 	import { parseRepRange } from '$lib/rep-range';
 	import { selectAll } from '$lib/select-all';
@@ -43,6 +44,27 @@
 	let permanentOpen = $state<Record<string, boolean>>({});
 	let menuFor = $state<string | null>(null);
 	let routineMenu = $state(false);
+	let variantFor = $state<string | null>(null);
+	let pickingVariant = $state(false);
+	let variantExercise = $state<{ id: string; name: string } | null>(null);
+	let varMin = $state('');
+	let varMax = $state('');
+	const variantItem = $derived(data.items.find((it) => it.id === variantFor) ?? null);
+
+	function openVariant(item: (typeof data.items)[number]) {
+		const parts = parseRepRange(item.variantRepRange ?? item.repRange);
+		variantExercise = item.variantExerciseId
+			? { id: item.variantExerciseId, name: item.variantName ?? '' }
+			: null;
+		varMin = parts.min;
+		varMax = parts.max;
+		variantFor = item.id;
+	}
+
+	function closeVariant() {
+		variantFor = null;
+		pickingVariant = false;
+	}
 	let setCounts = $state<Record<string, number>>({});
 	let weights = $state<Record<string, string>>({});
 
@@ -215,10 +237,11 @@
 				<Icon name="more-vertical" size={20} />
 			</button>
 			{#if data.items.length && !data.active}
-				<form method="POST" action="/workout/start">
-					<input type="hidden" name="routineId" value={data.routine.id} />
-					<button class="btn primary">Start</button>
-				</form>
+				<StartRoutine routineId={data.routine.id} routineName={data.routine.name} variants={data.variants}>
+					{#snippet children(btn)}
+						<button class="btn primary" type={btn.type} onclick={btn.onclick}>Start</button>
+					{/snippet}
+				</StartRoutine>
 			{/if}
 		</div>
 	</div>
@@ -298,6 +321,15 @@
 							onpointerup={selectAll}
 						/>
 					</div>
+
+					{#if item.variantExerciseId}
+						<button type="button" class="variant-row" onclick={() => openVariant(item)}>
+							<Icon name="reps" size={14} />
+							<span class="v-label">Variation</span>
+							<span class="v-name">{item.variantName}</span>
+							<span class="v-reps">{item.variantRepRange ?? item.repRange ?? ''}</span>
+						</button>
+					{/if}
 
 					<div class="sets" role="list" aria-label="{item.name} sets">
 						{#each Array(count) as _, n (n)}
@@ -400,6 +432,7 @@
 								seatHeight={item.seatHeight}
 								support={item.support}
 								onchange={(patch) => saveSetup(item.id, patch)}
+								onvariant={!item.variantExerciseId ? () => openVariant(item) : undefined}
 								onhit={methods.length < HIT_METHODS.length
 									? () => {
 											hitReplace = null;
@@ -529,6 +562,80 @@
 
 <Sheet bind:open={picking} title="Add exercise">
 	<ExercisePicker exercises={data.exercises} onpick={pick} />
+</Sheet>
+
+<Sheet open={!!variantItem} title="Variation · {variantItem?.name ?? ''}" onclose={closeVariant}>
+	{#if variantItem}
+		<form
+			method="POST"
+			action="?/setVariant"
+			class="variant-form"
+			use:enhance={() =>
+				async ({ result, update }) => {
+					await update({ reset: false, invalidateAll: true });
+					if (result.type === 'success') closeVariant();
+				}}
+		>
+			<input type="hidden" name="itemId" value={variantItem.id} />
+			<input type="hidden" name="exerciseId" value={variantExercise?.id ?? ''} />
+			<span class="v-eyebrow">Main exercise</span>
+			<div class="v-box">
+				{variantItem.name}
+				<span class="muted">· {variantItem.repRange ?? 'no reps set'}</span>
+			</div>
+			<span class="v-eyebrow">Variation exercise</span>
+			<button type="button" class="v-box v-pick" onclick={() => (pickingVariant = true)}>
+				<span>{variantExercise?.name ?? 'Choose an exercise'}</span>
+				<span class="v-change">{variantExercise ? 'Change' : 'Choose'}</span>
+			</button>
+			<span class="v-eyebrow">Reps</span>
+			<div class="v-reps-in">
+				<input
+					name="repMin"
+					inputmode="numeric"
+					autocomplete="off"
+					aria-label="Minimum reps"
+					placeholder="8"
+					bind:value={varMin}
+					onfocus={selectAll}
+				/>
+				<span aria-hidden="true">–</span>
+				<input
+					name="repMax"
+					inputmode="numeric"
+					autocomplete="off"
+					aria-label="Maximum reps"
+					placeholder="12"
+					bind:value={varMax}
+					onfocus={selectAll}
+				/>
+			</div>
+			<div class="v-actions">
+				{#if variantItem.variantExerciseId}
+					<button
+						type="submit"
+						class="btn danger block"
+						formaction="?/removeVariant"
+						formnovalidate
+					>
+						Remove variation
+					</button>
+				{/if}
+				<button type="submit" class="btn primary block" disabled={!variantExercise}>Save</button>
+			</div>
+		</form>
+	{/if}
+</Sheet>
+
+<Sheet bind:open={pickingVariant} title="Variation exercise">
+	<ExercisePicker
+		exercises={data.exercises}
+		exclude={variantItem ? [variantItem.exerciseId] : []}
+		onpick={(ex) => {
+			variantExercise = { id: ex.id, name: ex.name };
+			pickingVariant = false;
+		}}
+	/>
 </Sheet>
 
 <Sheet open={!!hitFor} title={hitReplace ? 'Change HIT method' : 'Add HIT method'} onclose={closeHitSheet}>
@@ -726,6 +833,97 @@
 	.extras input:focus {
 		border-bottom-color: var(--lime);
 		outline: none;
+	}
+	.variant-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		margin-top: 0.4rem;
+		padding: 0.4rem 0.6rem;
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--ink-2);
+		font: inherit;
+		font-size: 0.8rem;
+		text-align: left;
+		cursor: pointer;
+	}
+	.variant-row .v-label {
+		color: var(--steel);
+		font-weight: 600;
+	}
+	.variant-row .v-name {
+		flex: 1;
+		min-width: 0;
+		color: var(--ink);
+		font-weight: 700;
+	}
+	.variant-row .v-reps {
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.variant-form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.7rem;
+	}
+	.v-eyebrow {
+		color: var(--steel);
+		font-size: 0.7rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.v-box {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.6rem 0.7rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-sm);
+		background: var(--paper-2);
+		color: var(--ink);
+		font: inherit;
+		font-weight: 600;
+		text-align: left;
+	}
+	.v-pick {
+		width: 100%;
+		border-color: var(--accent);
+		cursor: pointer;
+	}
+	.v-change {
+		color: var(--accent);
+		font-size: 0.8rem;
+	}
+	.v-reps-in {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.v-reps-in input {
+		flex: 1;
+		min-width: 0;
+		padding: 0.6rem;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-sm);
+		background: var(--paper-2);
+		color: var(--ink);
+		font: inherit;
+		font-size: 1rem;
+		font-weight: 700;
+		text-align: center;
+	}
+	.v-actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+	}
+	.v-actions:has(> :only-child) {
+		grid-template-columns: 1fr;
 	}
 	.sets {
 		display: grid;

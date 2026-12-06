@@ -12,6 +12,7 @@
 		onchange,
 		onhit,
 		onnote,
+		onvariant,
 		hideMenu = false,
 		request = null,
 		onrequest,
@@ -23,6 +24,7 @@
 		onchange: (patch: Partial<ExerciseSetupFields>) => void;
 		onhit?: () => void;
 		onnote?: () => void;
+		onvariant?: () => void;
 		hideMenu?: boolean;
 		request?: 'height' | 'seat' | 'support' | null;
 		onrequest?: () => void;
@@ -48,7 +50,7 @@
 	const showHeight = $derived(cableOpen || !!height);
 	const showSeat = $derived(seatOpen || !!seat);
 	const showSupport = $derived(supportOpen || !!supportValue);
-	const showAdd = $derived(!hideMenu && (!showHeight || !showSeat || !showSupport || !!onhit || !!onnote));
+	const showAdd = $derived(!hideMenu && (!showHeight || !showSeat || !showSupport || !!onhit || !!onnote || !!onvariant));
 	const visible = $derived(showHeight || showSeat || showSupport || showAdd);
 
 	$effect(() => {
@@ -185,7 +187,17 @@
 							onclick={() => {
 								addOpen = false;
 								onnote?.();
-							}}>Sticky note</button>
+							}}>Sticky note</button
+						>
+					{/if}
+					{#if onvariant}
+						<button
+							type="button"
+							role="menuitem"
+							onclick={() => {
+								addOpen = false;
+								onvariant?.();
+							}}>Variation</button
 						>
 					{/if}
 				</div>

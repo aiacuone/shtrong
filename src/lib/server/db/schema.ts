@@ -101,6 +101,8 @@ export const routineExercise = pgTable(
 		cableHeight: text('cable_height'),
 		seatHeight: text('seat_height'),
 		support: text('support'),
+		variantExerciseId: text('variant_exercise_id').references(() => exercise.id, { onDelete: 'set null' }),
+		variantRepRange: text('variant_rep_range'),
 		hitMethods: text('hit_methods').array().notNull().default([])
 	},
 	(t) => [index('routine_exercise_routine_idx').on(t.routineId)]

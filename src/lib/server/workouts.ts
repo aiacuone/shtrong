@@ -203,7 +203,11 @@ async function addExerciseTx(
 	return we.id;
 }
 
-export async function startWorkout(userId: string, routineId: string | null) {
+export async function startWorkout(
+	userId: string,
+	routineId: string | null,
+	variantItemIds: ReadonlySet<string> = new Set()
+) {
 	return db.transaction(async (tx) => {
 		const [existing] = await tx
 			.select({ id: schema.workout.id })
@@ -229,9 +233,10 @@ export async function startWorkout(userId: string, routineId: string | null) {
 			.returning({ id: schema.workout.id });
 
 		for (const it of items) {
-			const weId = await addExerciseTx(tx, userId, w.id, it.exerciseId, {
+			const useVariant = !!it.variantExerciseId && variantItemIds.has(it.id);
+			const weId = await addExerciseTx(tx, userId, w.id, useVariant ? (it.variantExerciseId as string) : it.exerciseId, {
 				sets: it.targetSets,
-				repRange: it.repRange,
+				repRange: useVariant ? (it.variantRepRange ?? it.repRange) : it.repRange,
 				weightKg: it.targetWeightKg,
 				cableHeight: it.cableHeight,
 				seatHeight: it.seatHeight,

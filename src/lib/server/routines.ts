@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { ExerciseSetupFields } from '$lib/types';
 import { db, schema } from './db';
 import { loadSetsAndHits } from './history';
@@ -12,6 +13,8 @@ export async function getOwnedRoutine(userId: string, id: string) {
 }
 
 type Executor = Pick<typeof db, 'select'>;
+
+const variantExercise = alias(schema.exercise, 'variant_exercise');
 
 /** Pass the transaction when called inside one: embedded PGlite blocks other queries until it commits. */
 export async function routineItems(routineIds: string[], exec: Executor = db) {
@@ -29,6 +32,9 @@ export async function routineItems(routineIds: string[], exec: Executor = db) {
 			seatHeight: schema.routineExercise.seatHeight,
 			support: schema.routineExercise.support,
 			hitMethods: schema.routineExercise.hitMethods,
+			variantExerciseId: schema.routineExercise.variantExerciseId,
+			variantRepRange: schema.routineExercise.variantRepRange,
+			variantName: variantExercise.name,
 			name: schema.exercise.name,
 			muscleGroup: schema.exercise.muscleGroup,
 			equipment: schema.exercise.equipment,
@@ -36,6 +42,7 @@ export async function routineItems(routineIds: string[], exec: Executor = db) {
 		})
 		.from(schema.routineExercise)
 		.innerJoin(schema.exercise, eq(schema.exercise.id, schema.routineExercise.exerciseId))
+		.leftJoin(variantExercise, eq(variantExercise.id, schema.routineExercise.variantExerciseId))
 		.where(inArray(schema.routineExercise.routineId, routineIds))
 		.orderBy(asc(schema.routineExercise.position));
 }
@@ -89,12 +96,72 @@ export async function listRoutines(userId: string) {
 		.where(eq(schema.routine.userId, userId))
 		.orderBy(asc(schema.routine.name));
 	const items = await routineItems(routines.map((r) => r.id));
+	const withVariants = items.filter((i) => i.variantExerciseId);
+	const suggestions = await variantSuggestions(
+		userId,
+		routines.map((r) => r.id).filter((id) => withVariants.some((i) => i.routineId === id))
+	);
 	return routines.map((r) => ({
 		id: r.id,
 		name: r.name,
 		notes: r.notes,
-		exercises: items.filter((i) => i.routineId === r.id).map((i) => ({ name: i.name, sets: i.targetSets }))
+		exercises: items.filter((i) => i.routineId === r.id).map((i) => ({ name: i.name, sets: i.targetSets })),
+		variants: variantChoices(items.filter((i) => i.routineId === r.id), suggestions)
 	}));
+}
+
+export type VariantChoice = {
+	itemId: string;
+	main: { name: string; reps: string | null };
+	variant: { name: string; reps: string | null };
+	useVariant: boolean;
+};
+
+export function variantChoices(
+	items: Awaited<ReturnType<typeof routineItems>>,
+	suggestions: Set<string>
+): VariantChoice[] {
+	return items
+		.filter((i) => i.variantExerciseId && i.variantName)
+		.map((i) => ({
+			itemId: i.id,
+			main: { name: i.name, reps: i.repRange },
+			variant: { name: i.variantName as string, reps: i.variantRepRange ?? i.repRange },
+			useVariant: suggestions.has(i.id)
+		}));
+}
+
+/**
+ * Suggest alternating: for each routine exercise with a variation, suggest the variation when the
+ * routine's last completed workout used the main exercise, and the main one when it used the variation.
+ */
+export async function variantSuggestions(userId: string, routineIds: string[]) {
+	const out = new Set<string>();
+	for (const routineId of routineIds) {
+		const [last] = await db
+			.select({ id: schema.workout.id })
+			.from(schema.workout)
+			.where(
+				and(
+					eq(schema.workout.userId, userId),
+					eq(schema.workout.routineId, routineId),
+					eq(schema.workout.status, 'completed')
+				)
+			)
+			.orderBy(desc(schema.workout.startedAt))
+			.limit(1);
+		if (!last) continue;
+		const done = await db
+			.select({ exerciseId: schema.workoutExercise.exerciseId })
+			.from(schema.workoutExercise)
+			.where(eq(schema.workoutExercise.workoutId, last.id));
+		const did = new Set(done.map((d) => d.exerciseId));
+		const items = await routineItems([routineId]);
+		for (const it of items) {
+			if (it.variantExerciseId && did.has(it.exerciseId) && !did.has(it.variantExerciseId)) out.add(it.id);
+		}
+	}
+	return out;
 }
 
 /**

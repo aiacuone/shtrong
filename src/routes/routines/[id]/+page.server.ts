@@ -3,7 +3,14 @@ import { and, eq, sql } from 'drizzle-orm';
 import { HIT_BY_KEY } from '$lib/hit';
 import { db, schema } from '$lib/server/db';
 import { getOwnedExercise, listExercises } from '$lib/server/exercises';
-import { getOwnedRoutine, latestExerciseSetup, routineItems, withKnownSetup } from '$lib/server/routines';
+import {
+	getOwnedRoutine,
+	latestExerciseSetup,
+	routineItems,
+	variantChoices,
+	variantSuggestions,
+	withKnownSetup
+} from '$lib/server/routines';
 import { getPrefs, optNum, optStr, requireUser, str } from '$lib/server/util';
 import { composeRepRange } from '$lib/rep-range';
 import type { ExerciseSetupFields } from '$lib/types';
@@ -19,7 +26,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		user.id,
 		items.map((it) => it.exerciseId)
 	);
-	return { routine, items: withKnownSetup(items, setups), exercises };
+	const variants = variantChoices(items, await variantSuggestions(user.id, [routine.id]));
+	return { routine, items: withKnownSetup(items, setups), exercises, variants };
 };
 
 async function owned(locals: App.Locals, id: string) {
@@ -147,6 +155,33 @@ export const actions: Actions = {
 			targetSets: 3
 		});
 		await touch(routine.id);
+	},
+
+	setVariant: async ({ locals, params, request }) => {
+		const { user, routine } = await owned(locals, params.id);
+		const form = await request.formData();
+		const item = await ownedItem(routine.id, str(form, 'itemId'));
+		const exerciseId = str(form, 'exerciseId');
+		if (!exerciseId || exerciseId === item.exerciseId) return fail(400, { error: 'Pick a different exercise.' });
+		if (!(await getOwnedExercise(user.id, exerciseId))) return fail(400, { error: 'Unknown exercise.' });
+		const repRange = composeRepRange(str(form, 'repMin'), str(form, 'repMax')) || null;
+		await db
+			.update(schema.routineExercise)
+			.set({ variantExerciseId: exerciseId, variantRepRange: repRange })
+			.where(eq(schema.routineExercise.id, item.id));
+		await touch(routine.id);
+		return { saved: true };
+	},
+
+	removeVariant: async ({ locals, params, request }) => {
+		const { routine } = await owned(locals, params.id);
+		const item = await ownedItem(routine.id, str(await request.formData(), 'itemId'));
+		await db
+			.update(schema.routineExercise)
+			.set({ variantExerciseId: null, variantRepRange: null })
+			.where(eq(schema.routineExercise.id, item.id));
+		await touch(routine.id);
+		return { saved: true };
 	},
 
 	updateItem: async ({ locals, params, request }) => {
