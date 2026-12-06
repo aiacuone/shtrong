@@ -3,6 +3,7 @@
 	import { tick } from 'svelte';
 	import { onDismiss } from '$lib/dismiss';
 	import { toast } from '$lib/toast.svelte';
+	import ExerciseForm from '$lib/components/ExerciseForm.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import ExerciseSetup from '$lib/components/ExerciseSetup.svelte';
 	import HistorySessionNote from '$lib/components/HistorySessionNote.svelte';
@@ -50,6 +51,32 @@
 	let replaceItemId = $state('');
 	let replaceExId = $state('');
 	const replaceItem = $derived(data.items.find((it) => it.id === replaceFor) ?? null);
+
+	let creatingFor = $state<string | null>(null);
+	let createBusy = $state(false);
+	const creatingItem = $derived(data.items.find((it) => it.id === creatingFor) ?? null);
+
+	async function createAndReplace(e: SubmitEvent) {
+		e.preventDefault();
+		const item = creatingItem;
+		if (!item || createBusy) return;
+		createBusy = true;
+		try {
+			const res = await fetch('/api/exercises', { method: 'POST', body: new FormData(e.currentTarget as HTMLFormElement) });
+			if (!res.ok) {
+				toast((await res.json().catch(() => null))?.message ?? 'Could not create the exercise', 'error');
+				return;
+			}
+			const ex = await res.json();
+			replaced.set(ex.id, ex.name ?? '');
+			replaceItemId = item.id;
+			replaceExId = ex.id;
+			creatingFor = null;
+			queueMicrotask(() => replaceForm?.requestSubmit());
+		} finally {
+			createBusy = false;
+		}
+	}
 
 	function pickReplacement(ex: { id: string }) {
 		if (!replaceItem) return;
@@ -620,7 +647,20 @@
 			exercises={data.exercises}
 			exclude={data.items.map((it) => it.exerciseId)}
 			onpick={pickReplacement}
+			oncreate={() => {
+				creatingFor = replaceItem.id;
+				replaceFor = null;
+			}}
 		/>
+	{/if}
+</Sheet>
+
+<Sheet open={!!creatingItem} title="New exercise" onclose={() => (creatingFor = null)}>
+	{#if creatingItem}
+		<form class="stack" onsubmit={createAndReplace}>
+			<ExerciseForm muscleGroups={data.muscleGroups} equipment={data.equipment} />
+			<button class="btn primary block" disabled={createBusy}>Create and replace {creatingItem.name}</button>
+		</form>
 	{/if}
 </Sheet>
 

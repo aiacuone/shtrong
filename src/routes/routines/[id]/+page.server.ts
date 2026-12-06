@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, sql } from 'drizzle-orm';
 import { HIT_BY_KEY } from '$lib/hit';
 import { db, schema } from '$lib/server/db';
-import { getOwnedExercise, listExercises } from '$lib/server/exercises';
+import { EQUIPMENT, MUSCLE_GROUPS, getOwnedExercise, listExercises } from '$lib/server/exercises';
 import {
 	getOwnedRoutine,
 	latestExerciseSetup,
@@ -27,7 +27,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		items.map((it) => it.exerciseId)
 	);
 	const variants = variantChoices(items, await variantSuggestions(user.id, [routine.id]));
-	return { routine, items: withKnownSetup(items, setups), exercises, variants };
+	return {
+		routine,
+		items: withKnownSetup(items, setups),
+		exercises,
+		variants,
+		muscleGroups: MUSCLE_GROUPS,
+		equipment: EQUIPMENT
+	};
 };
 
 async function owned(locals: App.Locals, id: string) {
