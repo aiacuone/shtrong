@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { tick } from 'svelte';
 	import { onDismiss } from '$lib/dismiss';
+	import { toast } from '$lib/toast.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import ExerciseSetup from '$lib/components/ExerciseSetup.svelte';
 	import HistorySessionNote from '$lib/components/HistorySessionNote.svelte';
@@ -44,6 +45,36 @@
 	let permanentOpen = $state<Record<string, boolean>>({});
 	let menuFor = $state<string | null>(null);
 	let routineMenu = $state(false);
+	let replaceFor = $state<string | null>(null);
+	let replaceForm: HTMLFormElement | undefined = $state();
+	let replaceItemId = $state('');
+	let replaceExId = $state('');
+	const replaceItem = $derived(data.items.find((it) => it.id === replaceFor) ?? null);
+
+	function pickReplacement(ex: { id: string }) {
+		if (!replaceItem) return;
+		replaceItemId = replaceItem.id;
+		replaceExId = ex.id;
+		replaced.set(ex.id, (ex as { name?: string }).name ?? '');
+		replaceFor = null;
+		queueMicrotask(() => replaceForm?.requestSubmit());
+	}
+
+	const doReplace = () => async ({ result, update }: { result: any; update: (o?: { reset?: boolean }) => Promise<void> }) => {
+		await update({ reset: false });
+		const r = result?.type === 'success' ? result.data?.replaced : null;
+		if (!r) return;
+		const names = replaced.get(r.toId);
+		toast(`Replaced with ${names ?? 'new exercise'}`, 'ok', {
+			label: 'Undo',
+			run: () => {
+				replaceItemId = r.itemId;
+				replaceExId = r.fromId;
+				queueMicrotask(() => replaceForm?.requestSubmit());
+			}
+		});
+	};
+	const replaced = new Map<string, string>();
 	let variantFor = $state<string | null>(null);
 	let pickingVariant = $state(false);
 	let variantExercise = $state<{ id: string; name: string } | null>(null);
@@ -332,6 +363,13 @@
 					{/if}
 
 					<div class="sets" role="list" aria-label="{item.name} sets">
+						<div class="srow shead" aria-hidden="true">
+							<span>Set</span>
+							<span class="r">{unit}</span>
+							<span></span>
+							<span></span>
+							<span>Reps</span>
+						</div>
 						{#each Array(count) as _, n (n)}
 							<div class="srow" role="listitem">
 								<span class="idx">{n + 1}</span>
@@ -460,6 +498,11 @@
 	</div>
 </div>
 
+<form method="POST" action="?/replaceItem" use:enhance={doReplace} bind:this={replaceForm} hidden>
+	<input type="hidden" name="itemId" value={replaceItemId} />
+	<input type="hidden" name="exerciseId" value={replaceExId} />
+</form>
+
 <form method="POST" action="?/addExercise" use:enhance bind:this={addForm} hidden>
 	<input type="hidden" name="exerciseId" value={addId} />
 </form>
@@ -530,6 +573,14 @@
 					</button>
 				</form>
 			</div>
+			<button
+				type="button"
+				class="btn block"
+				onclick={() => {
+					replaceFor = menuItem.id;
+					menuFor = null;
+				}}><Icon name="reps" size={18} />Replace exercise</button
+			>
 			<form
 				method="POST"
 				action="?/removeItem"
@@ -558,6 +609,19 @@
 			<Icon name="trash" size={18} />Delete routine
 		</button>
 	</div>
+</Sheet>
+
+<Sheet open={!!replaceItem} title="Replace {replaceItem?.name ?? ''}" onclose={() => (replaceFor = null)}>
+	{#if replaceItem}
+		<p class="muted">
+			Keeps its position, sets and rep range{replaceItem.repRange ? ` (${replaceItem.repRange})` : ''}. Logged history stays with the old exercise.
+		</p>
+		<ExercisePicker
+			exercises={data.exercises}
+			exclude={data.items.map((it) => it.exerciseId)}
+			onpick={pickReplacement}
+		/>
+	{/if}
 </Sheet>
 
 <Sheet bind:open={picking} title="Add exercise">
@@ -935,6 +999,18 @@
 		grid-template-columns: 2.2rem 4.2rem 1.6rem 1.2rem 1fr;
 		align-items: center;
 		min-height: 34px;
+	}
+	.shead {
+		min-height: 0;
+		font-size: 0.62rem;
+		font-weight: 800;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--steel);
+	}
+	.shead .r {
+		text-align: right;
+		padding-right: 0.35rem;
 	}
 	.idx {
 		font-weight: 850;

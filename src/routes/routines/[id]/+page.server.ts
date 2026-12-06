@@ -184,6 +184,28 @@ export const actions: Actions = {
 		return { saved: true };
 	},
 
+	replaceItem: async ({ locals, params, request }) => {
+		const { user, routine } = await owned(locals, params.id);
+		const form = await request.formData();
+		const item = await ownedItem(routine.id, str(form, 'itemId'));
+		const exerciseId = str(form, 'exerciseId');
+		if (!exerciseId || exerciseId === item.exerciseId) return fail(400, { error: 'Pick a different exercise.' });
+		if (!(await getOwnedExercise(user.id, exerciseId))) return fail(400, { error: 'Unknown exercise.' });
+		const swap = exerciseId === item.variantExerciseId;
+		await db
+			.update(schema.routineExercise)
+			.set({
+				exerciseId,
+				cableHeight: null,
+				seatHeight: null,
+				support: null,
+				...(swap ? { variantExerciseId: null, variantRepRange: null } : {})
+			})
+			.where(eq(schema.routineExercise.id, item.id));
+		await touch(routine.id);
+		return { replaced: { itemId: item.id, fromId: item.exerciseId, toId: exerciseId } };
+	},
+
 	updateItem: async ({ locals, params, request }) => {
 		const { user, routine } = await owned(locals, params.id);
 		const form = await request.formData();
