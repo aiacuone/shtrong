@@ -57,9 +57,6 @@
 	let needReps = $state<string | null>(null);
 	let needTimer: ReturnType<typeof setTimeout> | undefined;
 	let addOpen = $state(false);
-	let cableInput: HTMLInputElement | undefined = $state();
-	let seatInput: HTMLInputElement | undefined = $state();
-	let supportInput: HTMLInputElement | undefined = $state();
 	let repMinInput: HTMLInputElement | undefined = $state();
 	let repMaxInput: HTMLInputElement | undefined = $state();
 	let confirmSetId = $state<string | null>(null);
@@ -117,9 +114,23 @@
 	const rateIndex = $derived(rateSet ? we.sets.indexOf(rateSet) : -1);
 	let permanentOpen = $state(false);
 	let sessionOpen = $state(false);
-	let cableOpen = $state(false);
-	let seatOpen = $state(false);
-	let supportOpen = $state(false);
+	let setupOpen = $state(false);
+	let draftCable = $state('');
+	let draftSeat = $state('');
+	let draftSupport = $state('');
+	const setupTags = $derived(
+		[
+			{ label: 'Height', value: we.cableHeight },
+			{ label: 'Seat', value: we.seatHeight },
+			{ label: 'Support', value: we.support }
+		].filter((t): t is { label: string; value: string } => !!t.value)
+	);
+	function openSetup() {
+		draftCable = we.cableHeight ?? '';
+		draftSeat = we.seatHeight ?? '';
+		draftSupport = we.support ?? '';
+		setupOpen = true;
+	}
 
 	const NEXT_TYPE: Record<SetType, SetType> = { normal: 'warmup', warmup: 'failure', failure: 'normal' };
 
@@ -128,9 +139,6 @@
 		return we.sets.map((s) => (s.type === 'warmup' ? 'W' : String(++n)));
 	});
 	const notesVisible = $derived(!!we.exerciseNotes || !!we.notes);
-	const showHeight = $derived(cableOpen || !!we.cableHeight);
-	const showSeat = $derived(seatOpen || !!we.seatHeight);
-	const showSupport = $derived(supportOpen || !!we.support);
 	const showPermanent = $derived(!!we.exerciseNotes);
 	const showSession = $derived(!!we.notes);
 	const canAddHit = $derived(we.hits.length < HIT_METHODS.length);
@@ -177,22 +185,11 @@
 		updateSet(set, patch);
 	}
 
-	async function addDetail(kind: 'height' | 'seat' | 'support' | 'permanent' | 'session') {
+	async function addDetail(kind: 'permanent' | 'session') {
 		addOpen = false;
-		if (kind === 'height') cableOpen = true;
-		else if (kind === 'seat') seatOpen = true;
-		else if (kind === 'support') supportOpen = true;
-		else if (kind === 'permanent') permanentOpen = true;
+		if (kind === 'permanent') permanentOpen = true;
 		else sessionOpen = true;
 		await tick();
-		if (kind === 'height') cableInput?.focus();
-		else if (kind === 'seat') seatInput?.focus();
-		else if (kind === 'support') supportInput?.focus();
-	}
-
-	function removeLastSet() {
-		const target = [...we.sets].reverse().find((s) => !s.completed) ?? we.sets.at(-1);
-		if (target) confirmSetId = target.id;
 	}
 </script>
 
@@ -388,70 +385,18 @@
 
 	<footer>
 		<div class="tools">
-			{#if showHeight}
-				<label class="chip">
-					<span>Height</span>
-					<input
-						bind:this={cableInput}
-						inputmode="numeric"
-						placeholder="–"
-						data-select-all
-						value={we.cableHeight ?? ''}
-						onfocus={selectAll}
-						onpointerup={selectAll}
-						onchange={(e) => {
-							const cableHeight = e.currentTarget.value.trim() || null;
-							if (!cableHeight) cableOpen = false;
-							updateExercise({ cableHeight });
-						}}
-					/>
-				</label>
-			{/if}
-			{#if showSeat}
-				<label class="chip">
-					<span>Seat</span>
-					<input
-						bind:this={seatInput}
-						inputmode="numeric"
-						placeholder="–"
-						data-select-all
-						value={we.seatHeight ?? ''}
-						onfocus={selectAll}
-						onpointerup={selectAll}
-						onchange={(e) => {
-							const seatHeight = e.currentTarget.value.trim() || null;
-							if (!seatHeight) seatOpen = false;
-							updateExercise({ seatHeight });
-						}}
-					/>
-				</label>
-			{/if}
-			{#if showSupport}
-				<label class="chip">
-					<span>Support</span>
-					<input
-						bind:this={supportInput}
-						placeholder="–"
-						data-select-all
-						value={we.support ?? ''}
-						onfocus={selectAll}
-						onpointerup={selectAll}
-						onchange={(e) => {
-							const support = e.currentTarget.value.trim() || null;
-							if (!support) supportOpen = false;
-							updateExercise({ support });
-						}}
-					/>
-				</label>
-			{/if}
-			<button
-				type="button"
-				class="add-note"
-				aria-label="Add"
-				aria-haspopup="dialog"
-				onclick={() => (addOpen = true)}
-			>
-				<Icon name="plus" size={16} />
+			{#each setupTags as t (t.label)}
+				<button type="button" class="tag" aria-label="Edit setup: {t.label} {t.value}" onclick={openSetup}>
+					<span>{t.label}</span><b>{t.value}</b>
+				</button>
+			{/each}
+		</div>
+		<div class="foot-btns">
+			<button type="button" class="icon-sq" aria-label="Setup: cable height, seat, support" onclick={openSetup}>
+				<Icon name="sliders" size={18} />
+			</button>
+			<button type="button" class="icon-sq" aria-label="Add" aria-haspopup="dialog" onclick={() => (addOpen = true)}>
+				<Icon name="plus" size={18} />
 			</button>
 		</div>
 	</footer>
@@ -503,6 +448,39 @@
 	{/if}
 </Sheet>
 
+<Sheet bind:open={setupOpen} title="Setup · {we.name}">
+	<form
+		class="stack"
+		id="setup-{we.id}"
+		onsubmit={(e) => {
+			e.preventDefault();
+			updateExercise({
+				cableHeight: draftCable.trim() || null,
+				seatHeight: draftSeat.trim() || null,
+				support: draftSupport.trim() || null
+			});
+			setupOpen = false;
+		}}
+	>
+		<p class="muted">Kept with this exercise, so it shows next time too.</p>
+		<label class="field">
+			Cable height
+			<input inputmode="numeric" data-autofocus bind:value={draftCable} />
+		</label>
+		<label class="field">
+			Seat height
+			<input inputmode="numeric" bind:value={draftSeat} />
+		</label>
+		<label class="field">
+			Support
+			<input placeholder="e.g. incline 30°" bind:value={draftSupport} />
+		</label>
+	</form>
+	{#snippet footer()}
+		<button type="submit" form="setup-{we.id}" class="btn primary block">Save</button>
+	{/snippet}
+</Sheet>
+
 <Sheet bind:open={addOpen} title={we.name}>
 	<div class="stack">
 		<button
@@ -513,16 +491,6 @@
 				session.send({ op: 'addSet', weId: we.id });
 			}}><Icon name="plus" size={20} />Add set</button
 		>
-		{#if we.sets.length > 0}
-			<button
-				type="button"
-				class="btn block"
-				onclick={() => {
-					addOpen = false;
-					removeLastSet();
-				}}><Icon name="minus" size={20} />Remove set</button
-			>
-		{/if}
 		{#if canAddHit}
 			<button
 				type="button"
@@ -538,15 +506,6 @@
 		{/if}
 		{#if !showSession}
 			<button type="button" class="btn block" onclick={() => addDetail('session')}><Icon name="pencil" size={20} />Add note</button>
-		{/if}
-		{#if !showHeight}
-			<button type="button" class="btn block" onclick={() => addDetail('height')}><Icon name="updown" size={20} />Set cable height</button>
-		{/if}
-		{#if !showSeat}
-			<button type="button" class="btn block" onclick={() => addDetail('seat')}><Icon name="seat" size={20} />Set seat</button>
-		{/if}
-		{#if !showSupport}
-			<button type="button" class="btn block" onclick={() => addDetail('support')}><Icon name="hand" size={20} />Set support</button>
 		{/if}
 	</div>
 </Sheet>
@@ -845,34 +804,48 @@
 		gap: 0.15rem 0.35rem;
 		min-width: 0;
 	}
-	.chip {
+	.tag {
 		display: inline-flex;
-		align-items: center;
+		align-items: baseline;
 		gap: 0.3rem;
 		min-height: 1.5rem;
 		padding: 0;
-		border-radius: var(--radius-sm);
+		border: 0;
 		background: transparent;
+		color: var(--ink);
+		font: inherit;
+		cursor: pointer;
 	}
-	.chip span {
+	.tag span {
 		font-size: 0.66rem;
 		font-weight: 750;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--steel);
 	}
-	.chip input {
-		width: 4.2rem;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
+	.tag b {
 		font-size: 0.88rem;
 		font-weight: 700;
 	}
-	.chip input:focus {
-		outline: none;
+	.foot-btns {
+		display: flex;
+		gap: 0.4rem;
+	}
+	.icon-sq {
+		display: inline-grid;
+		place-items: center;
+		width: 2.4rem;
+		height: 2.4rem;
+		padding: 0;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.icon-sq:hover {
+		color: var(--ink);
+		background: var(--paper-2);
 	}
 	.last-note {
 		margin: 0.55rem 0 0;
@@ -894,28 +867,12 @@
 	.notes.open {
 		margin-top: 0.65rem;
 	}
-	.add-note {
-		display: inline-grid;
-		place-items: center;
-		width: 1.75rem;
-		height: 1.75rem;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--steel);
-		cursor: pointer;
-	}
 	.stack :global(.btn.block) {
 		display: flex;
 		align-items: center;
 		justify-content: flex-start;
 		gap: 0.75rem;
 		padding-left: 1rem;
-	}
-	.add-note:hover {
-		color: var(--ink);
-		background: var(--paper-2);
 	}
 	@keyframes sweep {
 		from {
