@@ -198,15 +198,15 @@
 		<p class="muted">Kept with this exercise, so it shows next time too.</p>
 		<label class="field">
 			Cable height
-			<input inputmode="numeric" data-autofocus bind:value={draftCable} />
+			<input class="short" inputmode="numeric" maxlength="2" data-autofocus bind:value={draftCable} />
 		</label>
 		<label class="field">
 			Seat height
-			<input inputmode="numeric" bind:value={draftSeat} />
+			<input class="short" inputmode="numeric" maxlength="2" bind:value={draftSeat} />
 		</label>
 		<label class="field">
 			Support
-			<input placeholder="e.g. incline 30°" bind:value={draftSupport} />
+			<input class="short wide" maxlength="20" placeholder="e.g. 30°" bind:value={draftSupport} />
 		</label>
 	</form>
 	{#snippet footer()}
@@ -327,5 +327,12 @@
 	.icon-sq:hover {
 		color: var(--ink);
 		background: var(--paper-2);
+	}
+	.short {
+		width: 4.5rem;
+		text-align: center;
+	}
+	.short.wide {
+		width: 8rem;
 	}
 </style>
