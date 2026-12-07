@@ -395,9 +395,6 @@
 		{#if incomplete > 0}
 			<p class="form-error">{incomplete} unticked {incomplete === 1 ? 'entry' : 'entries'} will be discarded.</p>
 		{/if}
-		{#if w.exercises.some((e) => e.rating == null)}
-			<p class="muted">Tip: rate each exercise before finishing so it shows in your history.</p>
-		{/if}
 		<button
 			class="btn primary block"
 			disabled={completedSets === 0 && !w.exercises.some((e) => e.hits.some((h) => h.logs.some((l) => l.completed)))}

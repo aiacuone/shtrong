@@ -3,6 +3,15 @@ import type { HitLogView, HitView, Session, SetView } from '$lib/types';
 import { e1rm } from '$lib/units';
 import { db, schema } from './db';
 
+/** The exercise's rating is the rating of its first set; older workouts fall back to the exercise-level rating. */
+export function exerciseRating(
+	sets: { position: number; rating: number | null }[] | undefined,
+	fallback: number | null
+) {
+	const first = sets && sets.length ? [...sets].sort((a, b) => a.position - b.position)[0] : undefined;
+	return first?.rating ?? fallback;
+}
+
 export async function loadSetsAndHits(workoutExerciseIds: string[]) {
 	const sets = new Map<string, SetView[]>();
 	const hits = new Map<string, HitView[]>();
@@ -122,7 +131,7 @@ export async function exerciseHistory(
 			workoutId: w.id,
 			workoutName: w.name,
 			date: w.startedAt.toISOString(),
-			rating: we.rating,
+			rating: exerciseRating(s, we.rating),
 			cableHeight: we.cableHeight,
 			seatHeight: we.seatHeight,
 			support: we.support,

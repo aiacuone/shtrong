@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { HistoryExportWorkout } from '$lib/export-text';
 import { db, schema } from './db';
-import { loadSetsAndHits } from './history';
+import { exerciseRating, loadSetsAndHits } from './history';
 
 export async function loadHistoryExport(userId: string): Promise<HistoryExportWorkout[]> {
 	const workouts = await db
@@ -41,7 +41,7 @@ export async function loadHistoryExport(userId: string): Promise<HistoryExportWo
 				name: row.name,
 				muscleGroup: row.muscleGroup,
 				equipment: row.equipment,
-				rating: row.we.rating,
+				rating: exerciseRating(sets.get(row.we.id), row.we.rating),
 				repRange: row.we.repRange,
 				cableHeight: row.we.cableHeight,
 				seatHeight: row.we.seatHeight,

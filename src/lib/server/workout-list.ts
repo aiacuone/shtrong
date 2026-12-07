@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { trendAgainst, type Trend, type TrendStats } from '$lib/records';
 import { db, schema } from './db';
-import { loadSetsAndHits, summarize } from './history';
+import { exerciseRating, loadSetsAndHits, summarize } from './history';
 import { previousSessionStats } from './prs';
 
 export async function listCompletedWorkouts(userId: string, limit = 100) {
@@ -45,7 +45,7 @@ export async function listCompletedWorkouts(userId: string, limit = 100) {
 				return {
 					exerciseId: x.exerciseId,
 					name: x.name,
-					rating: x.rating,
+					rating: exerciseRating(s, x.rating),
 					sets: s.filter((v) => v.type !== 'warmup').length,
 					best: best ? { weightKg: best.weightKg, reps: best.reps } : null,
 					hits: (hits.get(x.id) ?? []).map((h) => h.methodKey),

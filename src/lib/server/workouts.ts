@@ -4,7 +4,7 @@ import { RATING_MAX } from '$lib/format';
 import { HIT_BY_KEY } from '$lib/hit';
 import type { HitLogData, SetType, WorkoutExerciseState, WorkoutState } from '$lib/types';
 import { db, schema } from './db';
-import { exerciseHistory, loadSetsAndHits } from './history';
+import { exerciseHistory, exerciseRating, loadSetsAndHits } from './history';
 import { routineItems } from './routines';
 import { getPrefs } from './util';
 
@@ -89,7 +89,7 @@ export async function getWorkoutState(
 			seatHeight: we.seatHeight,
 			support: we.support,
 			repRange: we.repRange,
-			rating: we.rating,
+			rating: exerciseRating(sets.get(we.id), we.rating),
 			notes: we.notes,
 			exerciseNotes,
 			restSec,

@@ -311,7 +311,7 @@
 					onsession={(notes) => note(e.id, notes ?? '')}
 				>
 					{#snippet aside()}
-						<Rating value={e.rating} onchange={(v) => rate(e.id, v)} />
+						<Rating value={e.rating} />
 					{/snippet}
 				</HistoryNotes>
 			</li>
