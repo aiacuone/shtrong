@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotePointsField from './NotePointsField.svelte';
 	type Values = {
 		name?: string;
 		muscleGroup?: string;
@@ -39,10 +40,7 @@
 		Rest timer (seconds, blank = default)
 		<input name="restSec" type="number" inputmode="numeric" min="0" max="900" value={values.restSec ?? ''} />
 	</label>
-	<label class="field">
-		Notes
-		<textarea name="notes" rows="3">{values.notes ?? ''}</textarea>
-	</label>
+	<NotePointsField name="notes" value={values.notes ?? null} />
 </div>
 
 <style>
