@@ -124,9 +124,21 @@ export async function exerciseHistory(
 
 	const { sets, hits } = await loadSetsAndHits(rows.map((r) => r.we.id));
 
+	const workoutIds = [...new Set(rows.map((r) => r.w.id))];
+	const positions = new Map<string, number[]>();
+	if (workoutIds.length) {
+		const all = await db
+			.select({ workoutId: schema.workoutExercise.workoutId, position: schema.workoutExercise.position })
+			.from(schema.workoutExercise)
+			.where(inArray(schema.workoutExercise.workoutId, workoutIds));
+		for (const a of all) positions.set(a.workoutId, [...(positions.get(a.workoutId) ?? []), a.position]);
+	}
+
 	return rows.map(({ we, w }) => {
 		const s = sets.get(we.id) ?? [];
+		const siblings = positions.get(w.id) ?? [];
 		return {
+			place: siblings.length > 1 ? { index: siblings.filter((p) => p < we.position).length + 1, total: siblings.length } : null,
 			workoutExerciseId: we.id,
 			workoutId: w.id,
 			workoutName: w.name,

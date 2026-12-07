@@ -292,9 +292,16 @@
 					<Rating value={s.rating} />
 				</header>
 
-				{#if s.cableHeight || s.seatHeight || s.support || s.repRange}
+				{#if s.place || s.cableHeight || s.seatHeight || s.support || s.repRange}
 					<p class="extras">
 						{#if s.repRange}<span>Reps {s.repRange}</span>{/if}
+						{#if s.place}
+							<span class="place" role="img" aria-label="Exercise {s.place.index} of {s.place.total}">
+								{#each Array.from({ length: s.place.total }, (_, n) => n + 1) as n (n)}
+									<i class:on={n === s.place.index}>{n === s.place.index ? n : ''}</i>
+								{/each}
+							</span>
+						{/if}
 						{#if s.cableHeight}<span>Weight height {s.cableHeight}</span>{/if}
 						{#if s.seatHeight}<span>Seat {s.seatHeight}</span>{/if}
 						{#if s.support}<span>Support {s.support}</span>{/if}
@@ -489,6 +496,31 @@
 		background: var(--paper-2);
 		font-size: 0.78rem;
 		font-weight: 650;
+	}
+	.extras span.place {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 0;
+		background: none;
+	}
+	.place i {
+		display: grid;
+		place-items: center;
+		width: 9px;
+		height: 12px;
+		border-radius: 2px;
+		background: var(--line-strong);
+		font-style: normal;
+	}
+	.place i.on {
+		min-width: 22px;
+		height: 20px;
+		border-radius: 5px;
+		background: var(--link);
+		color: #fff;
+		font-size: 0.72rem;
+		font-weight: 800;
 	}
 	.sets {
 		margin: 0;

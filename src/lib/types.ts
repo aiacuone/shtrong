@@ -33,6 +33,8 @@ export type HitLogView = {
 export type HitView = { id: string; methodKey: string; notes: string | null; logs: HitLogView[] };
 
 export type Session = {
+	// 1-based place of this exercise in its workout, and how many exercises the workout had.
+	place?: { index: number; total: number } | null;
 	workoutExerciseId: string;
 	workoutId: string;
 	workoutName: string;
