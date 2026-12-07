@@ -142,14 +142,14 @@
 		return weights[item.id] ?? kgToDisplay(item.targetWeightKg, unit);
 	}
 
-	async function changeSets(e: MouseEvent, item: { id: string; targetSets: number }, delta: number) {
+	async function changeSets(e: MouseEvent | null, item: { id: string; targetSets: number }, delta: number) {
 		const next = Math.max(1, Math.min(20, setsOf(item) + delta));
 		if (next === setsOf(item)) return;
-		const button = e.currentTarget as HTMLButtonElement;
+		const button = e?.currentTarget as HTMLButtonElement | undefined;
 		setCounts[item.id] = next;
 		await tick();
 		(document.getElementById('rt-' + item.id) as HTMLFormElement | null)?.requestSubmit();
-		button.blur();
+		button?.blur();
 	}
 
 	function saveRow(e: FocusEvent, itemId: string) {
@@ -424,15 +424,6 @@
 						{/each}
 					</div>
 
-					<div class="set-actions">
-						<button type="button" class="btn sm ghost" onclick={(e) => changeSets(e, item, 1)}>
-							<Icon name="plus" size={16} />Add set
-						</button>
-						{#if count > 1}
-							<button type="button" class="btn sm ghost muted" onclick={(e) => changeSets(e, item, -1)}>Remove set</button>
-						{/if}
-					</div>
-
 					{#if methods.length}
 						<div class="hits">
 							{#each methods as key (key)}
@@ -494,12 +485,12 @@
 					/>
 
 					<footer>
-						<div class="tools">
-							<ExerciseSetup
+						<ExerciseSetup
 								cableHeight={item.cableHeight}
 								seatHeight={item.seatHeight}
 								support={item.support}
 								onchange={(patch) => saveSetup(item.id, patch)}
+								onaddset={() => changeSets(null, item, 1)}
 								onvariant={!item.variantExerciseId ? () => openVariant(item) : undefined}
 								onhit={methods.length < HIT_METHODS.length
 									? () => {
@@ -511,7 +502,6 @@
 									? () => (permanentOpen[item.id] = true)
 									: undefined}
 							/>
-						</div>
 					</footer>
 				</article>
 			</li>
@@ -1096,11 +1086,6 @@
 	.reps {
 		font-weight: 700;
 		color: var(--ink-2);
-	}
-	.set-actions {
-		display: flex;
-		gap: 0.25rem;
-		margin-top: 0.2rem;
 	}
 	.card > footer {
 		display: flex;

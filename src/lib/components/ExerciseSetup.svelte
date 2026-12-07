@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { onDismiss } from '$lib/dismiss';
 	import type { ExerciseSetupFields } from '$lib/types';
 	import { selectAll } from '$lib/select-all';
 	import Icon from './Icon.svelte';
+	import Sheet from './Sheet.svelte';
 
 	let {
 		cableHeight,
@@ -13,6 +13,7 @@
 		onhit,
 		onnote,
 		onvariant,
+		onaddset,
 		hideMenu = false,
 		request = null,
 		onrequest,
@@ -25,6 +26,7 @@
 		onhit?: () => void;
 		onnote?: () => void;
 		onvariant?: () => void;
+		onaddset?: () => void;
 		hideMenu?: boolean;
 		request?: 'height' | 'seat' | 'support' | null;
 		onrequest?: () => void;
@@ -32,7 +34,10 @@
 	} = $props();
 
 	let addOpen = $state(false);
-	let addMenu: HTMLElement | undefined = $state();
+	let setupOpen = $state(false);
+	let draftCable = $state('');
+	let draftSeat = $state('');
+	let draftSupport = $state('');
 	let cableOpen = $state(false);
 	let seatOpen = $state(false);
 	let supportOpen = $state(false);
@@ -47,11 +52,23 @@
 	const seat = $derived(seatDraft !== undefined ? seatDraft : seatHeight);
 	const supportValue = $derived(supportDraft !== undefined ? supportDraft : support);
 
+	const tags = $derived(
+		[
+			{ label: 'Height', value: height },
+			{ label: 'Seat', value: seat },
+			{ label: 'Support', value: supportValue }
+		].filter((t): t is { label: string; value: string } => !!t.value)
+	);
+	function openSetup() {
+		draftCable = height ?? '';
+		draftSeat = seat ?? '';
+		draftSupport = supportValue ?? '';
+		setupOpen = true;
+	}
 	const showHeight = $derived(cableOpen || !!height);
 	const showSeat = $derived(seatOpen || !!seat);
 	const showSupport = $derived(supportOpen || !!supportValue);
-	const showAdd = $derived(!hideMenu && (!showHeight || !showSeat || !showSupport || !!onhit || !!onnote || !!onvariant));
-	const visible = $derived(showHeight || showSeat || showSupport || showAdd);
+	const visible = $derived(showHeight || showSeat || showSupport);
 
 	$effect(() => {
 		onshown?.({ height: showHeight, seat: showSeat, support: showSupport });
@@ -62,14 +79,6 @@
 		if (!kind) return;
 		onrequest?.();
 		addDetail(kind);
-	});
-
-	$effect(() => {
-		if (!addOpen) return;
-		return onDismiss(
-			(target) => !!addMenu?.contains(target as Node),
-			() => (addOpen = false)
-		);
 	});
 
 	async function addDetail(kind: 'height' | 'seat' | 'support') {
@@ -84,6 +93,7 @@
 	}
 </script>
 
+{#if hideMenu}
 {#if visible}
 <div class="setup">
 	{#if showHeight}
@@ -148,63 +158,86 @@
 			/>
 		</label>
 	{/if}
-	{#if showAdd}
-		<div class="note-actions" bind:this={addMenu}>
-			<button
-				type="button"
-				class="add-note"
-				aria-expanded={addOpen}
-				aria-haspopup="menu"
-				onclick={() => (addOpen = !addOpen)}
-			>
-				<Icon name="plus" size={16} />Add
-			</button>
-			{#if addOpen}
-				<div class="note-pick" role="menu">
-					{#if !showHeight}
-						<button type="button" role="menuitem" onclick={() => addDetail('height')}>Height</button>
-					{/if}
-					{#if !showSeat}
-						<button type="button" role="menuitem" onclick={() => addDetail('seat')}>Seat</button>
-					{/if}
-					{#if !showSupport}
-						<button type="button" role="menuitem" onclick={() => addDetail('support')}>Support</button>
-					{/if}
-					{#if onhit}
-						<button
-							type="button"
-							role="menuitem"
-							onclick={() => {
-								addOpen = false;
-								onhit?.();
-							}}>HIT method</button
-						>
-					{/if}
-					{#if onnote}
-						<button
-							type="button"
-							role="menuitem"
-							onclick={() => {
-								addOpen = false;
-								onnote?.();
-							}}>Sticky note</button
-						>
-					{/if}
-					{#if onvariant}
-						<button
-							type="button"
-							role="menuitem"
-							onclick={() => {
-								addOpen = false;
-								onvariant?.();
-							}}>Variation</button
-						>
-					{/if}
-				</div>
-			{/if}
-		</div>
-	{/if}
 </div>
+{/if}
+{:else}
+<div class="tools">
+	{#each tags as t (t.label)}
+		<button type="button" class="tag" aria-label="Edit setup: {t.label} {t.value}" onclick={openSetup}>
+			<span>{t.label}</span><b>{t.value}</b>
+		</button>
+	{/each}
+</div>
+<div class="foot-btns">
+	<button type="button" class="icon-sq" aria-label="Setup: cable height, seat, support" onclick={openSetup}>
+		<Icon name="sliders" size={18} />
+	</button>
+	<button type="button" class="icon-sq" aria-label="Add" aria-haspopup="dialog" onclick={() => (addOpen = true)}>
+		<Icon name="plus" size={18} />
+	</button>
+</div>
+
+<Sheet bind:open={setupOpen} title="Setup">
+	<form
+		class="stack"
+		id="setup-form"
+		onsubmit={(e) => {
+			e.preventDefault();
+			const patch = {
+				cableHeight: draftCable.trim() || null,
+				seatHeight: draftSeat.trim() || null,
+				support: draftSupport.trim() || null
+			};
+			heightDraft = patch.cableHeight;
+			seatDraft = patch.seatHeight;
+			supportDraft = patch.support;
+			onchange(patch);
+			setupOpen = false;
+		}}
+	>
+		<p class="muted">Kept with this exercise, so it shows next time too.</p>
+		<label class="field">
+			Cable height
+			<input inputmode="numeric" data-autofocus bind:value={draftCable} />
+		</label>
+		<label class="field">
+			Seat height
+			<input inputmode="numeric" bind:value={draftSeat} />
+		</label>
+		<label class="field">
+			Support
+			<input placeholder="e.g. incline 30°" bind:value={draftSupport} />
+		</label>
+	</form>
+	{#snippet footer()}
+		<button type="submit" form="setup-form" class="btn primary block">Save</button>
+	{/snippet}
+</Sheet>
+
+<Sheet bind:open={addOpen} title="Add">
+	<div class="stack">
+		{#if onaddset}
+			<button type="button" class="btn block" onclick={() => { addOpen = false; onaddset?.(); }}>
+				<Icon name="plus" size={20} />Add set
+			</button>
+		{/if}
+		{#if onhit}
+			<button type="button" class="btn block" onclick={() => { addOpen = false; onhit?.(); }}>
+				<Icon name="bolt" size={20} />Add HIT method
+			</button>
+		{/if}
+		{#if onnote}
+			<button type="button" class="btn block" onclick={() => { addOpen = false; onnote?.(); }}>
+				<Icon name="pin" size={20} />Add sticky note
+			</button>
+		{/if}
+		{#if onvariant}
+			<button type="button" class="btn block" onclick={() => { addOpen = false; onvariant?.(); }}>
+				<Icon name="copy" size={20} />Add variation
+			</button>
+		{/if}
+	</div>
+</Sheet>
 {/if}
 
 <style>
@@ -244,53 +277,54 @@
 	.chip input:focus {
 		outline: none;
 	}
-	.note-actions {
-		position: relative;
+	.tools {
+		display: flex;
+		flex: 1;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.15rem 0.35rem;
+		min-width: 0;
 	}
-	.note-pick {
-		position: absolute;
-		left: 0;
-		bottom: calc(100% + 0.25rem);
-		z-index: 5;
-		display: grid;
-		min-width: 9.5rem;
-		padding: 0.25rem;
-		border: 1.5px solid var(--line-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		box-shadow: var(--shadow);
-	}
-	.note-pick button {
-		padding: 0.45rem 0.6rem;
+	.tag {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.3rem;
+		min-height: 1.5rem;
+		padding: 0;
 		border: 0;
-		border-radius: calc(var(--radius-sm) - 2px);
 		background: transparent;
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.88rem;
-		font-weight: 650;
-		text-align: left;
 		cursor: pointer;
 	}
-	.note-pick button:hover {
-		background: var(--paper-2);
+	.tag span {
+		font-size: 0.66rem;
+		font-weight: 750;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--steel);
 	}
-	.add-note {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		padding: 0.35rem 0.55rem;
-		border: 0;
+	.tag b {
+		font-size: 0.88rem;
+		font-weight: 700;
+	}
+	.foot-btns {
+		display: flex;
+		gap: 0.4rem;
+	}
+	.icon-sq {
+		display: inline-grid;
+		place-items: center;
+		width: 2.4rem;
+		height: 2.4rem;
+		padding: 0;
+		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-sm);
 		background: transparent;
-		color: var(--steel);
-		font: inherit;
-		font-size: 0.85rem;
-		font-weight: 650;
+		color: var(--ink-2);
 		cursor: pointer;
 	}
-	.add-note:hover,
-	.add-note[aria-expanded='true'] {
+	.icon-sq:hover {
 		color: var(--ink);
 		background: var(--paper-2);
 	}
