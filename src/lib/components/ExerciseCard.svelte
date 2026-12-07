@@ -10,7 +10,6 @@
 	import type { WorkoutSession } from '$lib/workout/session.svelte';
 	import HitBlock from './HitBlock.svelte';
 	import Icon from './Icon.svelte';
-	import Rating from './Rating.svelte';
 	import { RATINGS, ratingColor, ratingLabel } from '$lib/format';
 	import Sheet from './Sheet.svelte';
 	import RestTimer from './RestTimer.svelte';
@@ -109,9 +108,35 @@
 		openSwipeId = null;
 		confirmSetId = null;
 	}
-	let rateSetId = $state<string | null>(null);
-	const rateSet = $derived(we.sets.find((x) => x.id === rateSetId) ?? null);
-	const rateIndex = $derived(rateSet ? we.sets.indexOf(rateSet) : -1);
+	// Tap the rating bar to step Rough, Solid, Good, Great, then none. Long press clears.
+	let rateTip = $state<{ id: string; rating: number | null } | null>(null);
+	let rateTipTimer: ReturnType<typeof setTimeout> | undefined;
+	let rateHold: ReturnType<typeof setTimeout> | undefined;
+	let rateHeld = false;
+	function showRateTip(id: string, rating: number | null) {
+		rateTip = { id, rating };
+		clearTimeout(rateTipTimer);
+		rateTipTimer = setTimeout(() => (rateTip = null), 1500);
+	}
+	function cycleRating(set: (typeof we.sets)[number]) {
+		const next = !set.rating ? 1 : set.rating >= RATINGS.length ? null : set.rating + 1;
+		updateSet(set, { rating: next });
+		showRateTip(set.id, next);
+	}
+	function rateDown(set: (typeof we.sets)[number]) {
+		rateHeld = false;
+		if (!set.rating) return;
+		clearTimeout(rateHold);
+		rateHold = setTimeout(() => {
+			rateHeld = true;
+			navigator.vibrate?.(30);
+			updateSet(set, { rating: null });
+			showRateTip(set.id, null);
+		}, 450);
+	}
+	function rateUp() {
+		clearTimeout(rateHold);
+	}
 	let permanentOpen = $state(false);
 	let sessionOpen = $state(false);
 	let setupOpen = $state(false);
@@ -327,9 +352,22 @@
 					type="button"
 					class="rate"
 					aria-label={set.rating ? `Set rating: ${ratingLabel(set.rating)}` : 'Rate set'}
-					onclick={() => (rateSetId = set.id)}
+					onpointerdown={() => rateDown(set)}
+					onpointerup={rateUp}
+					onpointerleave={rateUp}
+					oncontextmenu={(e) => e.preventDefault()}
+					onclick={() => {
+						if (rateHeld) {
+							rateHeld = false;
+							return;
+						}
+						cycleRating(set);
+					}}
 				>
 					{#each RATINGS as r (r.value)}<i class:on={!!set.rating && r.value <= set.rating}></i>{/each}
+					{#if rateTip?.id === set.id}
+						<span class="rate-tip" style:color={ratingColor(rateTip.rating)}>{ratingLabel(rateTip.rating) || 'Cleared'}</span>
+					{/if}
 				</button>
 				<button
 					type="button"
@@ -418,34 +456,6 @@
 			<button type="button" class="btn danger block" onclick={deleteConfirmed}>Delete set</button>
 		</div>
 	{/snippet}
-</Sheet>
-
-<Sheet
-	open={rateSet != null}
-	title="Rate set {rateIndex + 1} · {we.name}"
-	onclose={() => (rateSetId = null)}
->
-	{#if rateSet}
-		<div class="rate-sheet">
-			<Rating
-				size="lg"
-				value={rateSet.rating}
-				onchange={(rating) => updateSet(rateSet, { rating })}
-			/>
-			<strong style:color={ratingColor(rateSet.rating)}>{ratingLabel(rateSet.rating) || 'Not rated'}</strong>
-			<span class="hint">Tap a pill to rate this set. Tap it again to clear.</span>
-			{#if rateSet.rating}
-				<button
-					type="button"
-					class="btn danger block"
-					onclick={() => {
-						updateSet(rateSet, { rating: null });
-						rateSetId = null;
-					}}>Clear rating</button
-				>
-			{/if}
-		</div>
-	{/if}
 </Sheet>
 
 <Sheet bind:open={setupOpen} title="Setup · {we.name}">
@@ -666,6 +676,27 @@
 		background: none;
 		cursor: pointer;
 	}
+	.rate {
+		position: relative;
+		touch-action: manipulation;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+	.rate-tip {
+		position: absolute;
+		right: 100%;
+		top: 50%;
+		transform: translateY(-50%);
+		margin-right: 0.15rem;
+		padding: 0.1rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		background: var(--surface);
+		font-size: 0.72rem;
+		font-weight: 750;
+		white-space: nowrap;
+		pointer-events: none;
+	}
 	.rate i {
 		display: block;
 		width: 9px;
@@ -716,22 +747,6 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
-	}
-	.rate-sheet {
-		display: grid;
-		justify-items: center;
-		gap: 0.6rem;
-		padding: 0.5rem 0 0.25rem;
-	}
-	.rate-sheet strong {
-		font-size: 1.1rem;
-	}
-	.rate-sheet .hint {
-		color: var(--steel);
-		font-size: 0.8rem;
-	}
-	.rate-sheet .btn {
-		margin-top: 0.4rem;
 	}
 	.prev {
 		overflow: hidden;
