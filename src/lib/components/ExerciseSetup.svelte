@@ -196,18 +196,20 @@
 		}}
 	>
 		<p class="muted">Kept with this exercise, so it shows next time too.</p>
-		<label class="field">
-			Cable height
-			<input class="short" inputmode="numeric" maxlength="2" data-autofocus bind:value={draftCable} />
-		</label>
-		<label class="field">
-			Seat height
-			<input class="short" inputmode="numeric" maxlength="2" bind:value={draftSeat} />
-		</label>
-		<label class="field">
-			Support
-			<input class="short wide" maxlength="20" placeholder="e.g. 30°" bind:value={draftSupport} />
-		</label>
+		<div class="grid3">
+			<label class="field">
+				Cable
+				<input inputmode="numeric" maxlength="3" data-autofocus bind:value={draftCable} />
+			</label>
+			<label class="field">
+				Seat
+				<input inputmode="numeric" maxlength="3" bind:value={draftSeat} />
+			</label>
+			<label class="field">
+				Support
+				<input maxlength="20" placeholder="e.g. 30°" bind:value={draftSupport} />
+			</label>
+		</div>
 	</form>
 	{#snippet footer()}
 		<button type="submit" form="setup-form" class="btn primary block">Save</button>
@@ -328,11 +330,12 @@
 		color: var(--ink);
 		background: var(--paper-2);
 	}
-	.short {
-		width: 4.5rem;
-		text-align: center;
+	.grid3 {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.6rem;
 	}
-	.short.wide {
-		width: 8rem;
+	.grid3 input {
+		text-align: center;
 	}
 </style>
