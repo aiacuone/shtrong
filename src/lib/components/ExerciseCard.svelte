@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toast } from '$lib/toast.svelte';
 	import { tick } from 'svelte';
 		import { setSummary } from '$lib/format';
 	import { HIT_METHODS, hitMethod } from '$lib/hit';
@@ -53,6 +54,8 @@
 	} = $props();
 
 	let shake = $state<string | null>(null);
+	let needReps = $state<string | null>(null);
+	let needTimer: ReturnType<typeof setTimeout> | undefined;
 	let addOpen = $state(false);
 	let cableInput: HTMLInputElement | undefined = $state();
 	let seatInput: HTMLInputElement | undefined = $state();
@@ -164,6 +167,10 @@
 		if ((patch.reps ?? set.reps) == null) {
 			shake = set.id;
 			setTimeout(() => (shake = null), 450);
+			needReps = set.id;
+			clearTimeout(needTimer);
+			needTimer = setTimeout(() => (needReps = null), 4000);
+			toast('Enter the reps to complete this set', 'error');
 			return;
 		}
 		navigator.vibrate?.(30);
@@ -306,12 +313,17 @@
 				<span class="times" aria-hidden="true">×</span>
 				<input
 					class="input num"
+					class:need={needReps === set.id}
+					aria-invalid={needReps === set.id}
 					inputmode="numeric"
 					aria-label="Reps"
 					placeholder={p?.reps?.toString() ?? ''}
 					value={set.reps ?? ''}
 					onfocus={selectAll}
 					onpointerup={selectAll}
+					oninput={() => {
+						if (needReps === set.id) needReps = null;
+					}}
 					onchange={(e) => updateSet(set, { reps: parseCount(e.currentTarget.value) })}
 				/>
 				<button
@@ -656,6 +668,11 @@
 	.row.done {
 		background: var(--done);
 		animation: sweep 0.45s var(--ease);
+	}
+	.row .input.need {
+		border-color: var(--danger);
+		background: color-mix(in srgb, var(--danger) 14%, transparent);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 35%, transparent);
 	}
 	.row.shake {
 		animation: shake 0.4s;
