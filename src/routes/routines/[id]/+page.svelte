@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { onDismiss } from '$lib/dismiss';
 	import { toast } from '$lib/toast.svelte';
+	import EditExerciseSheet from '$lib/components/EditExerciseSheet.svelte';
 	import ExerciseForm from '$lib/components/ExerciseForm.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import ExerciseSetup from '$lib/components/ExerciseSetup.svelte';
@@ -47,6 +49,7 @@
 	let menuFor = $state<string | null>(null);
 	let routineMenu = $state(false);
 	let replaceFor = $state<string | null>(null);
+	let editingExerciseId = $state<string | null>(null);
 	let replaceForm: HTMLFormElement | undefined = $state();
 	let replaceItemId = $state('');
 	let replaceExId = $state('');
@@ -604,6 +607,14 @@
 				type="button"
 				class="btn block"
 				onclick={() => {
+					editingExerciseId = menuItem.exerciseId;
+					menuFor = null;
+				}}><Icon name="pencil" size={18} />Edit exercise</button
+			>
+			<button
+				type="button"
+				class="btn block"
+				onclick={() => {
 					replaceFor = menuItem.id;
 					menuFor = null;
 				}}><Icon name="reps" size={18} />Replace exercise</button
@@ -637,6 +648,14 @@
 		</button>
 	</div>
 </Sheet>
+
+<EditExerciseSheet
+	exerciseId={editingExerciseId}
+	muscleGroups={data.muscleGroups}
+	equipment={data.equipment}
+	onclose={() => (editingExerciseId = null)}
+	onsaved={() => invalidateAll()}
+/>
 
 <Sheet open={!!replaceItem} title="Replace {replaceItem?.name ?? ''}" onclose={() => (replaceFor = null)}>
 	{#if replaceItem}

@@ -6,6 +6,7 @@
 	import ExerciseHistory from '$lib/components/ExerciseHistory.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import EditExerciseSheet from '$lib/components/EditExerciseSheet.svelte';
 	import ExerciseForm from '$lib/components/ExerciseForm.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { HIT_METHODS } from '$lib/hit';
@@ -33,6 +34,7 @@
 	let picking = $state(false);
 	let menuFor = $state<WorkoutExerciseState | null>(null);
 	let replacing = $state<WorkoutExerciseState | null>(null);
+	let editingExerciseId = $state<string | null>(null);
 	let creatingFor = $state<WorkoutExerciseState | null>(null);
 	let createBusy = $state(false);
 	let hitFor = $state<WorkoutExerciseState | null>(null);
@@ -243,6 +245,9 @@
 			<button class="btn" onclick={() => { const target = we; menuFor = null; openHistory(target); }}>
 				<Icon name="chart" size={18} />History & graphs
 			</button>
+			<button class="btn" onclick={() => { editingExerciseId = we.exerciseId; menuFor = null; }}>
+				<Icon name="pencil" size={18} />Edit exercise
+			</button>
 			<button class="btn" onclick={() => { const target = we; menuFor = null; replacing = target; }}>
 				<Icon name="reps" size={18} />Replace exercise
 			</button>
@@ -260,6 +265,22 @@
 		</div>
 	{/if}
 </Sheet>
+
+<EditExerciseSheet
+	exerciseId={editingExerciseId}
+	muscleGroups={data.muscleGroups}
+	equipment={data.equipment}
+	onclose={() => (editingExerciseId = null)}
+	onsaved={(ex) => {
+		for (const e of session.state.exercises) {
+			if (e.exerciseId !== ex.id) continue;
+			e.name = ex.name;
+			e.restSec = ex.restSec;
+			e.exerciseNotes = ex.notes;
+		}
+		invalidateAll();
+	}}
+/>
 
 <Sheet open={!!replacing} title={replacing ? `Replace ${replacing.name}` : ''} onclose={() => (replacing = null)}>
 	{#if replacing}
