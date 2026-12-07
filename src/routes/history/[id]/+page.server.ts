@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { summarize } from '$lib/server/history';
 import { HIT_BY_KEY, type HitField } from '$lib/hit';
@@ -64,10 +64,21 @@ export const actions: Actions = {
 		const { w } = await owned(locals, params.id);
 		const form = await request.formData();
 		const r = optNum(form, 'rating');
+		const rating = r && r >= 1 && r <= RATING_MAX ? Math.round(r) : null;
+		const weId = str(form, 'weId');
 		await db
 			.update(schema.workoutExercise)
-			.set({ rating: r && r >= 1 && r <= RATING_MAX ? Math.round(r) : null })
-			.where(and(eq(schema.workoutExercise.id, str(form, 'weId')), eq(schema.workoutExercise.workoutId, w.id)));
+			.set({ rating })
+			.where(and(eq(schema.workoutExercise.id, weId), eq(schema.workoutExercise.workoutId, w.id)));
+		// The exercise rating shown in history is the first set's rating, so keep that in step.
+		const [first] = await db
+			.select({ id: schema.setLog.id })
+			.from(schema.setLog)
+			.innerJoin(schema.workoutExercise, eq(schema.workoutExercise.id, schema.setLog.workoutExerciseId))
+			.where(and(eq(schema.setLog.workoutExerciseId, weId), eq(schema.workoutExercise.workoutId, w.id)))
+			.orderBy(asc(schema.setLog.position))
+			.limit(1);
+		if (first) await db.update(schema.setLog).set({ rating }).where(eq(schema.setLog.id, first.id));
 	},
 
 	note: async ({ locals, params, request }) => {
