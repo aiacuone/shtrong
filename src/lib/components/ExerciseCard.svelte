@@ -72,6 +72,11 @@
 	}
 	function swipeStart(e: PointerEvent, id: string) {
 		if (e.pointerType === 'mouse') return;
+		// A tap on the tick must never turn into a swipe.
+		if (e.target instanceof Element && e.target.closest('.check')) {
+			swipeOrigin = null;
+			return;
+		}
 		swipeOrigin = { x: e.clientX, y: e.clientY, base: openSwipeId === id ? -SWIPE_W : 0, active: false };
 		if (openSwipeId && openSwipeId !== id) openSwipeId = null;
 	}
@@ -80,14 +85,20 @@
 		const dx = e.clientX - swipeOrigin.x;
 		const dy = e.clientY - swipeOrigin.y;
 		if (!swipeOrigin.active) {
-			if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+			if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
 			swipeOrigin.active = true;
 			dragId = id;
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		}
 		dragDx = Math.max(-SWIPE_W, Math.min(0, swipeOrigin.base + dx));
 	}
+	let swallowClick = false;
+	function closeSwipeOutside(e: PointerEvent) {
+		if (openSwipeId && !(e.target instanceof Element && e.target.closest('.swipe.moved'))) openSwipeId = null;
+	}
 	function swipeEnd(id: string) {
+		swallowClick = !!swipeOrigin?.active;
+		if (swallowClick) setTimeout(() => (swallowClick = false), 0);
 		if (swipeOrigin?.active && dragId === id) openSwipeId = dragDx < -SWIPE_W / 2 ? id : null;
 		dragId = null;
 		swipeOrigin = null;
@@ -178,6 +189,8 @@
 	}
 </script>
 
+<svelte:window onpointerdown={closeSwipeOutside} />
+
 <article class="card" class:hit={hitColor != null} style:--c={hitColor}>
 	<header>
 		<button type="button" class="title" onclick={onhistory}>
@@ -259,6 +272,16 @@
 				onpointermove={(e) => swipeMove(e, set.id)}
 				onpointerup={() => swipeEnd(set.id)}
 				onpointercancel={() => swipeEnd(set.id)}
+				onclickcapture={(e) => {
+					if (openSwipeId === set.id && !swallowClick) {
+						openSwipeId = null;
+						e.stopPropagation();
+						e.preventDefault();
+					} else if (swallowClick) {
+						e.stopPropagation();
+						e.preventDefault();
+					}
+				}}
 				role="presentation"
 			>
 				<button
