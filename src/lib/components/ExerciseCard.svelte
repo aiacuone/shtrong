@@ -268,10 +268,6 @@
 				style:--rate={ratingColor(set.rating)}
 				style:transform="translateX({swipeX(set.id)}px)"
 				style:transition={dragId === set.id ? 'none' : 'transform 0.2s var(--ease)'}
-				onpointerdown={(e) => swipeStart(e, set.id)}
-				onpointermove={(e) => swipeMove(e, set.id)}
-				onpointerup={() => swipeEnd(set.id)}
-				onpointercancel={() => swipeEnd(set.id)}
 				onclickcapture={(e) => {
 					if (openSwipeId === set.id && !swallowClick) {
 						openSwipeId = null;
@@ -728,9 +724,6 @@
 	}
 	.swipe.moved .del {
 		visibility: visible;
-	}
-	.row {
-		touch-action: pan-y;
 	}
 	.confirm-text {
 		margin: 0;
