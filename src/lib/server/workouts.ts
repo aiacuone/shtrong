@@ -195,7 +195,8 @@ async function addExerciseTx(
 			return {
 				workoutExerciseId: we.id,
 				position: i,
-				weightKg: lastWorkingWeight,
+				// Each set starts from the same set last time; extra sets use the last working weight.
+				weightKg: prev?.weightKg ?? lastWorkingWeight,
 				reps: prev?.reps ?? null
 			};
 		})
