@@ -138,6 +138,13 @@
 		return setCounts[item.id] ?? item.targetSets;
 	}
 
+	// Grey hint for a blank weight: what this set was last time (or the last working weight).
+	function weightHint(item: { exerciseId: string }, n: number) {
+		const last = data.lastWeights[item.exerciseId] ?? [];
+		const kg = last[n] ?? last.at(-1) ?? null;
+		return kg == null ? '–' : String(kgToDisplay(kg, unit));
+	}
+
 	function weightOf(item: { id: string; targetWeightKg: number | null }) {
 		return weights[item.id] ?? kgToDisplay(item.targetWeightKg, unit);
 	}
@@ -408,7 +415,7 @@
 									inputmode="decimal"
 									autocomplete="off"
 									aria-label="Weight in {unit}"
-									placeholder="prev"
+									placeholder={weightHint(item, n)}
 									data-select-all
 									data-target
 									data-target-group={item.id}

@@ -11,6 +11,7 @@ import {
 	variantSuggestions,
 	withKnownSetup
 } from '$lib/server/routines';
+import { exerciseHistory } from '$lib/server/history';
 import { getPrefs, optNum, optStr, requireUser, str } from '$lib/server/util';
 import { composeRepRange } from '$lib/rep-range';
 import type { ExerciseSetupFields } from '$lib/types';
@@ -26,10 +27,19 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		user.id,
 		items.map((it) => it.exerciseId)
 	);
+	// Last time's working weights per set, shown as grey hints while a weight is blank.
+	const lastWeights: Record<string, (number | null)[]> = {};
+	await Promise.all(
+		[...new Set(items.map((it) => it.exerciseId))].map(async (id) => {
+			const [last] = await exerciseHistory(user.id, id, { limit: 1 });
+			lastWeights[id] = (last?.sets ?? []).filter((x) => x.type !== 'warmup').map((x) => x.weightKg);
+		})
+	);
 	const variants = variantChoices(items, await variantSuggestions(user.id, [routine.id]));
 	return {
 		routine,
 		items: withKnownSetup(items, setups),
+		lastWeights,
 		exercises,
 		variants,
 		muscleGroups: MUSCLE_GROUPS,
