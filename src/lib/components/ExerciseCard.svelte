@@ -627,7 +627,7 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 2rem 2.6rem 1.2rem 0.7rem 1.8rem auto 1fr 2.4rem;
+		grid-template-columns: 1.4rem 2.6rem 1.2rem 0.7rem 1.8rem auto 1fr 2.4rem;
 		align-items: center;
 		gap: 0.15rem;
 		padding: 0.02rem 0;
@@ -651,7 +651,7 @@
 	}
 	.type {
 		justify-self: start;
-		width: 1.8rem;
+		width: 1.4rem;
 		height: 32px;
 		border: 0;
 		border-radius: var(--radius-sm);
