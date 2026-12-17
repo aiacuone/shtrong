@@ -372,6 +372,7 @@
 				<button
 					type="button"
 					class="prev num"
+					style:color={p?.rating ? ratingColor(p.rating) : null}
 					disabled={!p || set.completed}
 					onclick={() => p && updateSet(set, { weightKg: p.weightKg, reps: p.reps })}
 				>
