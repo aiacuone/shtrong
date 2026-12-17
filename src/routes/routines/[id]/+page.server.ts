@@ -28,11 +28,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		items.map((it) => it.exerciseId)
 	);
 	// Last time's working weights per set, shown as grey hints while a weight is blank.
-	const lastWeights: Record<string, (number | null)[]> = {};
+	const lastWeights: Record<string, { kg: number | null; rating: number | null }[]> = {};
 	await Promise.all(
 		[...new Set(items.map((it) => it.exerciseId))].map(async (id) => {
 			const [last] = await exerciseHistory(user.id, id, { limit: 1 });
-			lastWeights[id] = (last?.sets ?? []).filter((x) => x.type !== 'warmup').map((x) => x.weightKg);
+			lastWeights[id] = (last?.sets ?? []).filter((x) => x.type !== 'warmup').map((x) => ({ kg: x.weightKg, rating: x.rating }));
 		})
 	);
 	const variants = variantChoices(items, await variantSuggestions(user.id, [routine.id]));

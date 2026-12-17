@@ -17,6 +17,7 @@
 	import { parseRepRange } from '$lib/rep-range';
 	import { selectAll } from '$lib/select-all';
 	import type { ExerciseSetupFields } from '$lib/types';
+	import { ratingColor } from '$lib/format';
 	import { kgToDisplay } from '$lib/units';
 
 	let { data } = $props();
@@ -139,10 +140,17 @@
 	}
 
 	// Grey hint for a blank weight: what this set was last time (or the last working weight).
-	function weightHint(item: { exerciseId: string }, n: number) {
+	function lastSet(item: { exerciseId: string }, n: number) {
 		const last = data.lastWeights[item.exerciseId] ?? [];
-		const kg = last[n] ?? last.at(-1) ?? null;
+		return last[n] ?? last.at(-1) ?? null;
+	}
+	function weightHint(item: { exerciseId: string }, n: number) {
+		const kg = lastSet(item, n)?.kg ?? null;
 		return kg == null ? '–' : String(kgToDisplay(kg, unit));
+	}
+	// Tint the hint by the rating that set got last time.
+	function hintColor(item: { exerciseId: string }, n: number) {
+		return ratingColor(lastSet(item, n)?.rating) || undefined;
 	}
 
 	function weightOf(item: { id: string; targetWeightKg: number | null }) {
@@ -416,6 +424,7 @@
 									autocomplete="off"
 									aria-label="Weight in {unit}"
 									placeholder={weightHint(item, n)}
+									style:--hint={hintColor(item, n)}
 									data-select-all
 									data-target
 									data-target-group={item.id}
@@ -1084,6 +1093,10 @@
 	.srow .input:focus {
 		border-color: var(--lime);
 		box-shadow: none;
+	}
+	.srow .input::placeholder {
+		color: var(--hint, var(--steel));
+		opacity: 1;
 	}
 	.unit,
 	.times {
