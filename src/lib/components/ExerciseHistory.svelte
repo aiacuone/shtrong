@@ -6,7 +6,7 @@
 	import { formatDate, kgToDisplay, type WeightUnit } from '$lib/units';
 	import Chart from './Chart.svelte';
 	import HitBadge from './HitBadge.svelte';
-	import NotePoints from './NotePoints.svelte';
+	import SessionNote from './SessionNote.svelte';
 	import Rating from './Rating.svelte';
 
 	let {
@@ -326,7 +326,7 @@
 					</div>
 				{/each}
 
-				{#if s.notes}<div class="note"><NotePoints notes={s.notes} /></div>{/if}
+				{#if s.notes}<div class="note"><SessionNote value={s.notes} label="Note" placeholder="" readonly onchange={() => {}} /></div>{/if}
 			</li>
 		{/each}
 	</ol>
@@ -550,10 +550,7 @@
 		font-size: 0.9rem;
 	}
 	.note {
-		margin-top: 0.4rem;
-		font-size: 0.88rem;
-		font-style: italic;
-		color: var(--ink-2);
+		margin-top: 0.5rem;
 	}
 	@media (max-width: 480px) {
 		.stats {

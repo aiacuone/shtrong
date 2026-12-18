@@ -11,6 +11,7 @@
 		placeholder,
 		sticky = false,
 		open = $bindable(false),
+		readonly = false,
 		onchange
 	}: {
 		value: string | null;
@@ -19,6 +20,7 @@
 		placeholder: string;
 		sticky?: boolean;
 		open?: boolean;
+		readonly?: boolean;
 		onchange: (notes: string | null) => void;
 	} = $props();
 
@@ -84,19 +86,27 @@
 	}
 </script>
 
+{#snippet pts()}
+	<ul>
+		{#each points as text, i (i)}
+			<li>
+				<span class="dot" aria-hidden="true"></span>
+				<span class="text">{text}</span>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
 {#if value}
 	<div class="note-field" class:sticky>
-		<button type="button" class="box" aria-label="Edit {label.toLowerCase()}" onclick={() => (open = true)}>
-			<ul>
-				{#each points as text, i (i)}
-					<li>
-						<span class="dot" aria-hidden="true"></span>
-						<span class="text">{text}</span>
-					</li>
-				{/each}
-			</ul>
-			<span class="edit-note" aria-hidden="true"><Icon name="pencil" size={14} /></span>
-		</button>
+		{#if readonly}
+			<div class="box readonly">{@render pts()}</div>
+		{:else}
+			<button type="button" class="box" aria-label="Edit {label.toLowerCase()}" onclick={() => (open = true)}>
+				{@render pts()}
+				<span class="edit-note" aria-hidden="true"><Icon name="pencil" size={14} /></span>
+			</button>
+		{/if}
 	</div>
 {/if}
 
@@ -163,6 +173,10 @@
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+	}
+	.box.readonly {
+		padding-right: 0.5rem;
+		cursor: default;
 	}
 	.sticky .box {
 		--note-line: color-mix(in srgb, var(--warn-ink) 12%, var(--line));
