@@ -57,6 +57,7 @@ export async function listCompletedWorkouts(userId: string, limit = 100) {
 			});
 		return {
 			id: w.id,
+			routineId: w.routineId,
 			name: w.name,
 			startedAt: w.startedAt.toISOString(),
 			finishedAt: w.finishedAt?.toISOString() ?? null,
@@ -73,6 +74,7 @@ export async function listCompletedWorkouts(userId: string, limit = 100) {
 async function attachTrends(
 	userId: string,
 	workouts: {
+		routineId: string | null;
 		startedAt: string;
 		exercises: {
 			exerciseId: string;
@@ -84,22 +86,27 @@ async function attachTrends(
 	}[]
 ) {
 	const chronological = [...workouts].sort((a, b) => +new Date(a.startedAt) - +new Date(b.startedAt));
-	const oldest = chronological[0];
-	if (!oldest) return;
 
-	const exerciseIds = [...new Set(chronological.flatMap((w) => w.exercises.map((e) => e.exerciseId)))];
-	const prior = await previousSessionStats(userId, exerciseIds, new Date(oldest.startedAt));
-	const last = new Map<string, TrendStats>(prior);
+	// Compare each workout with the previous session of the same routine, so a routine's
+	// trend is never measured against a different routine's weights.
+	const byRoutine = new Map<string | null, typeof chronological>();
+	for (const w of chronological) byRoutine.set(w.routineId, [...(byRoutine.get(w.routineId) ?? []), w]);
 
-	for (const workout of chronological) {
-		for (const exercise of workout.exercises) {
-			const current = {
-				volumeKg: exercise.volumeKg,
-				topWeightKg: exercise.topWeightKg,
-				totalReps: exercise.totalReps
-			};
-			exercise.trend = trendAgainst(current, last.get(exercise.exerciseId) ?? null);
-			last.set(exercise.exerciseId, current);
+	for (const [routineId, group] of byRoutine) {
+		const exerciseIds = [...new Set(group.flatMap((w) => w.exercises.map((e) => e.exerciseId)))];
+		const prior = await previousSessionStats(userId, exerciseIds, new Date(group[0].startedAt), routineId);
+		const last = new Map<string, TrendStats>(prior);
+
+		for (const workout of group) {
+			for (const exercise of workout.exercises) {
+				const current = {
+					volumeKg: exercise.volumeKg,
+					topWeightKg: exercise.topWeightKg,
+					totalReps: exercise.totalReps
+				};
+				exercise.trend = trendAgainst(current, last.get(exercise.exerciseId) ?? null);
+				last.set(exercise.exerciseId, current);
+			}
 		}
 	}
 }
