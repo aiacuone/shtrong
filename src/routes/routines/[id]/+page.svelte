@@ -148,6 +148,12 @@
 		const kg = lastSet(item, n)?.kg ?? null;
 		return kg == null ? '–' : String(kgToDisplay(kg, unit));
 	}
+	// Last time's "75 kg × 8" for this exact set, if there was one.
+	function lastText(item: { exerciseId: string }, n: number) {
+		const s = (data.lastWeights[item.exerciseId] ?? [])[n];
+		if (!s || s.kg == null) return '–';
+		return `${kgToDisplay(s.kg, unit)} ${unit}${s.reps != null ? ` × ${s.reps}` : ''}`;
+	}
 	// Tint the hint by the rating that set got last time.
 	function hintColor(item: { exerciseId: string }, n: number) {
 		return ratingColor(lastSet(item, n)?.rating) || undefined;
@@ -414,6 +420,7 @@
 							<span></span>
 							<span></span>
 							<span>Reps</span>
+							<span class="r">Last time</span>
 						</div>
 						{#each Array(count) as _, n (n)}
 							<div class="srow" role="listitem">
@@ -436,6 +443,7 @@
 								<span class="unit">{unit}</span>
 								<span class="times" aria-hidden="true">×</span>
 								<span class="reps num">{reps.min || '8'}–{reps.max || '12'}</span>
+								<span class="last num" style:color={hintColor(item, n) ?? 'var(--steel)'}>{(data.lastWeights[item.exerciseId] ?? [])[n] ? lastText(item, n) : '–'}</span>
 							</div>
 						{/each}
 					</div>
@@ -1061,7 +1069,7 @@
 	}
 	.srow {
 		display: grid;
-		grid-template-columns: 2.2rem 4.2rem 1.6rem 1.2rem 1fr;
+		grid-template-columns: 1.6rem 4.2rem 1.6rem 1.2rem 3.2rem 1fr;
 		align-items: center;
 		min-height: 34px;
 	}
@@ -1076,6 +1084,13 @@
 	.shead .r {
 		text-align: right;
 		padding-right: 0.35rem;
+	}
+	.last {
+		font-size: 0.75rem;
+		text-align: right;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.idx {
 		font-weight: 850;
