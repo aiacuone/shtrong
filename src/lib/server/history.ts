@@ -105,7 +105,21 @@ export function summarize(sets: SetView[]) {
 export async function exerciseHistory(
 	userId: string,
 	exerciseId: string,
-	opts: { excludeWorkoutId?: string; limit?: number } = {}
+	opts: { excludeWorkoutId?: string; limit?: number; routineId?: string | null } = {}
+): Promise<Session[]> {
+	// Prefer sessions of the same routine; fall back to any routine when this exercise has none there.
+	if (opts.routineId) {
+		const scoped = await exerciseHistoryRows(userId, exerciseId, opts, opts.routineId);
+		if (scoped.length) return scoped;
+	}
+	return exerciseHistoryRows(userId, exerciseId, opts, null);
+}
+
+async function exerciseHistoryRows(
+	userId: string,
+	exerciseId: string,
+	opts: { excludeWorkoutId?: string; limit?: number },
+	routineId: string | null
 ): Promise<Session[]> {
 	const conditions = [
 		eq(schema.workoutExercise.exerciseId, exerciseId),
@@ -113,6 +127,7 @@ export async function exerciseHistory(
 		eq(schema.workout.status, 'completed')
 	];
 	if (opts.excludeWorkoutId) conditions.push(ne(schema.workout.id, opts.excludeWorkoutId));
+	if (routineId) conditions.push(eq(schema.workout.routineId, routineId));
 
 	const rows = await db
 		.select({ we: schema.workoutExercise, w: schema.workout })

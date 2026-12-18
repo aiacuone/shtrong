@@ -18,11 +18,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const workout = await getWorkoutState(user.id, params.id, { withPrevious: false });
 	if (!workout) error(404, 'Workout not found');
 	if (workout.status === 'in_progress') redirect(303, '/workout/active');
+	const owned = await getOwnedWorkout(user.id, params.id);
 	const startedAt = new Date(workout.startedAt);
 	const exerciseIds = [...new Set(workout.exercises.map((e) => e.exerciseId))];
 	const [records, prior, previousVolumeKg, exercises] = await Promise.all([
 		workoutRecords(user.id, startedAt, workout.exercises),
-		previousSessionStats(user.id, exerciseIds, startedAt),
+		previousSessionStats(user.id, exerciseIds, startedAt, owned?.routineId ?? null),
 		previousWorkoutVolume(user.id, startedAt),
 		listExercises(user.id)
 	]);

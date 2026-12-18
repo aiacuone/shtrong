@@ -95,31 +95,19 @@ export async function previousWorkoutVolume(userId: string, before: Date): Promi
 export async function previousSessionStats(
 	userId: string,
 	exerciseIds: string[],
-	before: Date
+	before: Date,
+	routineId: string | null = null
 ): Promise<Map<string, TrendStats>> {
 	const map = new Map<string, TrendStats>();
 	if (!exerciseIds.length) return map;
 
-	const rows = await db
-		.selectDistinctOn([schema.workoutExercise.exerciseId], {
-			exerciseId: schema.workoutExercise.exerciseId,
-			weId: schema.workoutExercise.id
-		})
-		.from(schema.workoutExercise)
-		.innerJoin(schema.workout, eq(schema.workout.id, schema.workoutExercise.workoutId))
-		.where(
-			and(
-				eq(schema.workout.userId, userId),
-				eq(schema.workout.status, 'completed'),
-				lt(schema.workout.startedAt, before),
-				inArray(schema.workoutExercise.exerciseId, exerciseIds)
-			)
-		)
-		.orderBy(
-			asc(schema.workoutExercise.exerciseId),
-			desc(schema.workout.startedAt),
-			desc(schema.workoutExercise.position)
-		);
+	// Prefer the same routine; exercises never done in it fall back to any routine.
+	const rows = await latestSessionRows(userId, exerciseIds, before, routineId);
+	if (routineId) {
+		const found = new Set(rows.map((r) => r.exerciseId));
+		const missing = exerciseIds.filter((id) => !found.has(id));
+		if (missing.length) rows.push(...(await latestSessionRows(userId, missing, before, null)));
+	}
 
 	const { sets } = await loadSetsAndHits(rows.map((row) => row.weId));
 	for (const row of rows) {
@@ -131,6 +119,35 @@ export async function previousSessionStats(
 		});
 	}
 	return map;
+}
+
+async function latestSessionRows(
+	userId: string,
+	exerciseIds: string[],
+	before: Date,
+	routineId: string | null
+) {
+	return await db
+		.selectDistinctOn([schema.workoutExercise.exerciseId], {
+			exerciseId: schema.workoutExercise.exerciseId,
+			weId: schema.workoutExercise.id
+		})
+		.from(schema.workoutExercise)
+		.innerJoin(schema.workout, eq(schema.workout.id, schema.workoutExercise.workoutId))
+		.where(
+			and(
+				eq(schema.workout.userId, userId),
+				eq(schema.workout.status, 'completed'),
+				lt(schema.workout.startedAt, before),
+				inArray(schema.workoutExercise.exerciseId, exerciseIds),
+				...(routineId ? [eq(schema.workout.routineId, routineId)] : [])
+			)
+		)
+		.orderBy(
+			asc(schema.workoutExercise.exerciseId),
+			desc(schema.workout.startedAt),
+			desc(schema.workoutExercise.position)
+		);
 }
 
 export async function workoutRecords(

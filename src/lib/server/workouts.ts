@@ -59,7 +59,11 @@ export async function getWorkoutState(
 		const ids = [...new Set(rows.map((r) => r.we.exerciseId))];
 		await Promise.all(
 			ids.map(async (exerciseId) => {
-				const [last] = await exerciseHistory(userId, exerciseId, { excludeWorkoutId: w.id, limit: 1 });
+				const [last] = await exerciseHistory(userId, exerciseId, {
+					excludeWorkoutId: w.id,
+					limit: 1,
+					routineId: w.routineId
+				});
 				previous.set(exerciseId, last ? { date: last.date, sets: last.sets, hits: last.hits, notes: last.notes } : null);
 			})
 		);
@@ -101,7 +105,7 @@ export async function getWorkoutState(
 }
 
 /** Setup values (cable/seat height, support, rep range) carried over from the last time this exercise was done. */
-async function lastSetup(tx: Tx, userId: string, exerciseId: string) {
+async function lastSetup(tx: Tx, userId: string, exerciseId: string, routineId: string | null = null) {
 	const [row] = await tx
 		.select({
 			cableHeight: schema.workoutExercise.cableHeight,
@@ -115,16 +119,18 @@ async function lastSetup(tx: Tx, userId: string, exerciseId: string) {
 			and(
 				eq(schema.workoutExercise.exerciseId, exerciseId),
 				eq(schema.workout.userId, userId),
-				eq(schema.workout.status, 'completed')
+				eq(schema.workout.status, 'completed'),
+				...(routineId ? [eq(schema.workout.routineId, routineId)] : [])
 			)
 		)
 		.orderBy(desc(schema.workout.startedAt))
 		.limit(1);
+	if (!row && routineId) return lastSetup(tx, userId, exerciseId);
 	return row ?? { cableHeight: null, seatHeight: null, support: null, repRange: null };
 }
 
 /** Non-warmup sets from the most recent completed session, in position order. */
-async function lastWorkSets(tx: Tx, userId: string, exerciseId: string) {
+async function lastWorkSets(tx: Tx, userId: string, exerciseId: string, routineId: string | null = null): Promise<{ weightKg: number | null; reps: number | null }[]> {
 	const [prev] = await tx
 		.select({ id: schema.workoutExercise.id })
 		.from(schema.workoutExercise)
@@ -133,12 +139,13 @@ async function lastWorkSets(tx: Tx, userId: string, exerciseId: string) {
 			and(
 				eq(schema.workoutExercise.exerciseId, exerciseId),
 				eq(schema.workout.userId, userId),
-				eq(schema.workout.status, 'completed')
+				eq(schema.workout.status, 'completed'),
+				...(routineId ? [eq(schema.workout.routineId, routineId)] : [])
 			)
 		)
 		.orderBy(desc(schema.workout.startedAt), asc(schema.workoutExercise.position))
 		.limit(1);
-	if (!prev) return [];
+	if (!prev) return routineId ? lastWorkSets(tx, userId, exerciseId) : [];
 
 	return tx
 		.select({ weightKg: schema.setLog.weightKg, reps: schema.setLog.reps })
@@ -172,8 +179,12 @@ async function addExerciseTx(
 		.from(schema.workoutExercise)
 		.where(eq(schema.workoutExercise.workoutId, workoutId));
 
-	const setup = await lastSetup(tx, userId, exerciseId);
-	const previous = await lastWorkSets(tx, userId, exerciseId);
+	const [{ routineId }] = await tx
+		.select({ routineId: schema.workout.routineId })
+		.from(schema.workout)
+		.where(eq(schema.workout.id, workoutId));
+	const setup = await lastSetup(tx, userId, exerciseId, routineId);
+	const previous = await lastWorkSets(tx, userId, exerciseId, routineId);
 	const lastWorkingWeight = previous.at(-1)?.weightKg ?? opts.weightKg ?? null;
 	const [we] = await tx
 		.insert(schema.workoutExercise)
