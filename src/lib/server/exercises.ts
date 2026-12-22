@@ -1,26 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from './db';
-import { DEFAULT_EXERCISES, EQUIPMENT, MUSCLE_GROUPS } from './db/default-exercises';
+import { EQUIPMENT, MUSCLE_GROUPS } from './db/default-exercises';
 import { optNum, optStr, str } from './util';
-
-/** Insert any default exercises the user is missing (by name). Safe to call on every load. */
-export async function ensureDefaultExercises(userId: string) {
-	const existing = await db
-		.select({ name: schema.exercise.name })
-		.from(schema.exercise)
-		.where(eq(schema.exercise.userId, userId));
-	const have = new Set(existing.map((e) => e.name));
-	const missing = DEFAULT_EXERCISES.filter(([name]) => !have.has(name));
-	if (!missing.length) return;
-	await db.insert(schema.exercise).values(
-		missing.map(([name, muscleGroup, equipment]) => ({
-			userId,
-			name,
-			muscleGroup,
-			equipment
-		}))
-	);
-}
 
 export async function listExercises(userId: string) {
 	return db
