@@ -62,3 +62,45 @@ export function measurementDelta(
 	const amount = String(Math.round(Math.abs(delta) * 10) / 10);
 	return { change: delta > 0 ? 'up' : 'down', amount };
 }
+
+export type Measured = Partial<Record<MeasurementKey | 'weightKg' | 'bodyFatPct' | 'calories', number | null>>;
+
+function hasMeasure(e: Measured) {
+	return MEASUREMENT_FIELDS.some((f) => e[f.key] != null) || e.bodyFatPct != null;
+}
+
+export function isWeightOnly(e: Measured) {
+	return e.weightKg != null && e.calories == null && !hasMeasure(e);
+}
+
+export function isCaloriesOnly(e: Measured) {
+	return e.calories != null && e.weightKg == null && !hasMeasure(e);
+}
+
+/** A change as "+1.2" or "−0.5"; nothing when it is too small to show. */
+export function signedDelta(d: number | null, conv: (n: number) => string) {
+	if (d == null || Math.abs(d) < 0.05) return '';
+	return `${d > 0 ? '+' : '−'}${conv(Math.abs(d))}`;
+}
+
+export function isoDay(d: Date) {
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export type Span = { months: number } | { weeks: number };
+
+/** The day `span` before today, as YYYY-MM-DD. A month back keeps the day of the month, clamped to that month's end. */
+export function cutoffDate(span: Span) {
+	const cutoff = new Date();
+	cutoff.setHours(0, 0, 0, 0);
+	if ('weeks' in span) {
+		cutoff.setDate(cutoff.getDate() - span.weeks * 7);
+	} else {
+		const day = cutoff.getDate();
+		cutoff.setDate(1);
+		cutoff.setMonth(cutoff.getMonth() - span.months);
+		const lastDay = new Date(cutoff.getFullYear(), cutoff.getMonth() + 1, 0).getDate();
+		cutoff.setDate(Math.min(day, lastDay));
+	}
+	return isoDay(cutoff);
+}

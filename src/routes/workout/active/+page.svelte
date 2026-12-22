@@ -5,6 +5,7 @@
 	import ExerciseCard from '$lib/components/ExerciseCard.svelte';
 	import ExerciseHistory from '$lib/components/ExerciseHistory.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
+	import HitMethodList from '$lib/components/HitMethodList.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import EditExerciseSheet from '$lib/components/EditExerciseSheet.svelte';
 	import ExerciseForm from '$lib/components/ExerciseForm.svelte';
@@ -308,19 +309,7 @@
 	{#if hitFor}
 		{@const used = hitFor.hits.map((h) => h.methodKey)}
 		<p class="muted hint">Applied to <strong>{hitFor.name}</strong>. Log each drop, cluster or hold as its own entry.</p>
-		<ul class="methods">
-			{#each HIT_METHODS as m (m.key)}
-				<li>
-					<button type="button" style:--c={m.color} disabled={used.includes(m.key)} onclick={() => addHit(m.key)}>
-						<span class="swatch"></span>
-						<span class="m-text">
-							<strong>{m.name}{used.includes(m.key) ? ' · added' : ''}</strong>
-							<span>{m.description}</span>
-						</span>
-					</button>
-				</li>
-			{/each}
-		</ul>
+		<HitMethodList {used} onpick={addHit} />
 	{/if}
 </Sheet>
 
@@ -552,47 +541,6 @@
 	.hint {
 		margin-bottom: 0.75rem;
 		font-size: 0.88rem;
-	}
-	.methods {
-		display: grid;
-		gap: 0.5rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.methods button {
-		display: flex;
-		align-items: stretch;
-		gap: 0.75rem;
-		width: 100%;
-		padding: 0.6rem;
-		border: 1.5px solid var(--line);
-		border-radius: var(--radius-sm);
-		background: color-mix(in srgb, var(--c) 6%, var(--surface));
-		text-align: left;
-		font: inherit;
-		cursor: pointer;
-	}
-	.methods button:hover:not(:disabled) {
-		border-color: color-mix(in srgb, var(--c) 45%, var(--line-strong));
-	}
-	.methods button:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-	.swatch {
-		flex: none;
-		width: 8px;
-		border-radius: 4px;
-		background: color-mix(in srgb, var(--c) 55%, var(--line-strong));
-	}
-	.m-text {
-		display: grid;
-		gap: 0.15rem;
-	}
-	.m-text span {
-		font-size: 0.82rem;
-		color: var(--ink-2);
 	}
 	.timers {
 		display: grid;

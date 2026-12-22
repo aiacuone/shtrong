@@ -1,20 +1,20 @@
 <script lang="ts">
-	import { toast } from '$lib/toast.svelte';
 	import { tick } from 'svelte';
-		import { setSummary } from '$lib/format';
+	import { setSummary } from '$lib/format';
 	import { HIT_METHODS, hitMethod } from '$lib/hit';
 	import { composeRepRange, parseRepRange } from '$lib/rep-range';
-	import type { SetType, SetView, WorkoutExerciseState } from '$lib/types';
-	import { selectAll } from '$lib/select-all';
-	import { displayToKg, kgToDisplay, parseCount, type WeightUnit } from '$lib/units';
+	import type { SetView, WorkoutExerciseState } from '$lib/types';
+	import type { WeightUnit } from '$lib/units';
 	import type { WorkoutSession } from '$lib/workout/session.svelte';
+	import { SetRows } from './exercise-card/set-rows.svelte';
+	import SetRow from './exercise-card/SetRow.svelte';
+	import SetupSheet from './exercise-card/SetupSheet.svelte';
 	import HitBlock from './HitBlock.svelte';
 	import Icon from './Icon.svelte';
-	import { RATINGS, ratingColor, ratingLabel } from '$lib/format';
-	import Sheet from './Sheet.svelte';
-	import RestTimer from './RestTimer.svelte';
 	import NotePoints from './NotePoints.svelte';
+	import RestTimer from './RestTimer.svelte';
 	import SessionNote from './SessionNote.svelte';
+	import Sheet from './Sheet.svelte';
 
 	let {
 		we,
@@ -52,97 +52,23 @@
 		onmove?: (dir: 'up' | 'down') => void;
 	} = $props();
 
-	let shake = $state<string | null>(null);
-	let needReps = $state<string | null>(null);
-	let needTimer: ReturnType<typeof setTimeout> | undefined;
 	let addOpen = $state(false);
 	let repMinInput: HTMLInputElement | undefined = $state();
 	let repMaxInput: HTMLInputElement | undefined = $state();
 	let confirmSetId = $state<string | null>(null);
 	const confirmSet = $derived(we.sets.find((x) => x.id === confirmSetId) ?? null);
 	const confirmIndex = $derived(confirmSet ? we.sets.indexOf(confirmSet) : -1);
-	const SWIPE_W = 84;
-	let openSwipeId = $state<string | null>(null);
-	let dragId = $state<string | null>(null);
-	let dragDx = $state(0);
-	let swipeOrigin: { x: number; y: number; base: number; active: boolean } | null = null;
-	function swipeX(id: string) {
-		return dragId === id ? dragDx : openSwipeId === id ? -SWIPE_W : 0;
-	}
-	function swipeStart(e: PointerEvent, id: string) {
-		if (e.pointerType === 'mouse') return;
-		// A tap on the tick must never turn into a swipe.
-		if (e.target instanceof Element && e.target.closest('.check')) {
-			swipeOrigin = null;
-			return;
-		}
-		swipeOrigin = { x: e.clientX, y: e.clientY, base: openSwipeId === id ? -SWIPE_W : 0, active: false };
-		if (openSwipeId && openSwipeId !== id) openSwipeId = null;
-	}
-	function swipeMove(e: PointerEvent, id: string) {
-		if (!swipeOrigin) return;
-		const dx = e.clientX - swipeOrigin.x;
-		const dy = e.clientY - swipeOrigin.y;
-		if (!swipeOrigin.active) {
-			if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-			swipeOrigin.active = true;
-			dragId = id;
-			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-		}
-		dragDx = Math.max(-SWIPE_W, Math.min(0, swipeOrigin.base + dx));
-	}
-	let swallowClick = false;
-	function closeSwipeOutside(e: PointerEvent) {
-		if (openSwipeId && !(e.target instanceof Element && e.target.closest('.swipe.moved'))) openSwipeId = null;
-	}
-	function swipeEnd(id: string) {
-		swallowClick = !!swipeOrigin?.active;
-		if (swallowClick) setTimeout(() => (swallowClick = false), 0);
-		if (swipeOrigin?.active && dragId === id) openSwipeId = dragDx < -SWIPE_W / 2 ? id : null;
-		dragId = null;
-		swipeOrigin = null;
-	}
+
 	function deleteConfirmed() {
 		if (!confirmSet) return;
 		session.send({ op: 'removeSet', setId: confirmSet.id });
-		openSwipeId = null;
+		rows.openSwipe = null;
 		confirmSetId = null;
 	}
-	// Tap the rating bar to step Rough, Solid, Good, Great, then none. Long press clears.
-	let rateTip = $state<{ id: string; rating: number | null } | null>(null);
-	let rateTipTimer: ReturnType<typeof setTimeout> | undefined;
-	let rateHold: ReturnType<typeof setTimeout> | undefined;
-	let rateHeld = false;
-	function showRateTip(id: string, rating: number | null) {
-		rateTip = { id, rating };
-		clearTimeout(rateTipTimer);
-		rateTipTimer = setTimeout(() => (rateTip = null), 1500);
-	}
-	function cycleRating(set: (typeof we.sets)[number]) {
-		const next = !set.rating ? 1 : set.rating >= RATINGS.length ? null : set.rating + 1;
-		updateSet(set, { rating: next });
-		showRateTip(set.id, next);
-	}
-	function rateDown(set: (typeof we.sets)[number]) {
-		rateHeld = false;
-		if (!set.rating) return;
-		clearTimeout(rateHold);
-		rateHold = setTimeout(() => {
-			rateHeld = true;
-			navigator.vibrate?.(30);
-			updateSet(set, { rating: null });
-			showRateTip(set.id, null);
-		}, 450);
-	}
-	function rateUp() {
-		clearTimeout(rateHold);
-	}
+
 	let permanentOpen = $state(false);
 	let sessionOpen = $state(false);
-	let setupOpen = $state(false);
-	let draftCable = $state('');
-	let draftSeat = $state('');
-	let draftSupport = $state('');
+	let setupSheet: SetupSheet | undefined = $state();
 	const setupTags = $derived(
 		[
 			{ label: 'Height', value: we.cableHeight },
@@ -150,14 +76,9 @@
 			{ label: 'Support', value: we.support }
 		].filter((t): t is { label: string; value: string } => !!t.value)
 	);
-	function openSetup() {
-		draftCable = we.cableHeight ?? '';
-		draftSeat = we.seatHeight ?? '';
-		draftSupport = we.support ?? '';
-		setupOpen = true;
-	}
 
-	const NEXT_TYPE: Record<SetType, SetType> = { normal: 'warmup', warmup: 'failure', failure: 'normal' };
+	/** Which set row is swiped open, missing reps, or showing its rating. */
+	const rows = new SetRows();
 
 	const labels = $derived.by(() => {
 		let n = 0;
@@ -191,25 +112,6 @@
 		session.send({ op: 'updateExercise', weId: we.id, patch });
 	}
 
-	function toggle(set: SetView, i: number) {
-		if (set.completed) return updateSet(set, { completed: false });
-		const p = we.previous?.sets[i];
-		const patch: Partial<SetView> = { completed: true };
-		if (set.weightKg == null && p?.weightKg != null) patch.weightKg = p.weightKg;
-		if (set.reps == null && p?.reps != null) patch.reps = p.reps;
-		if ((patch.reps ?? set.reps) == null) {
-			shake = set.id;
-			setTimeout(() => (shake = null), 450);
-			needReps = set.id;
-			clearTimeout(needTimer);
-			needTimer = setTimeout(() => (needReps = null), 4000);
-			toast('Enter the reps to complete this set', 'error');
-			return;
-		}
-		navigator.vibrate?.(30);
-		updateSet(set, patch);
-	}
-
 	async function addDetail(kind: 'permanent' | 'session') {
 		addOpen = false;
 		if (kind === 'permanent') permanentOpen = true;
@@ -218,7 +120,7 @@
 	}
 </script>
 
-<svelte:window onpointerdown={closeSwipeOutside} />
+<svelte:window onpointerdown={rows.closeOutside} />
 
 <article class="card" class:hit={hitColor != null} style:--c={hitColor}>
 	<header>
@@ -277,118 +179,15 @@
 
 	<div class="sets" role="list" aria-label="{we.name} sets">
 		{#each we.sets as set, i (set.id)}
-			{@const p = we.previous?.sets[i]}
-			<div class="swipe" class:moved={swipeX(set.id) < 0} role="listitem">
-				<button
-					type="button"
-					class="del"
-					style:width="{-swipeX(set.id)}px"
-					tabindex={swipeX(set.id) < 0 ? 0 : -1}
-					aria-label="Delete set {labels[i]}"
-					onclick={() => (confirmSetId = set.id)}
-				>
-					<Icon name="trash" size={16} /> Delete
-				</button>
-			<div
-				class="row"
-				class:done={set.completed}
-				class:shake={shake === set.id}
-				class:rated={!!set.rating}
-				style:--rate={ratingColor(set.rating)}
-				style:transform="translateX({swipeX(set.id)}px)"
-				style:transition={dragId === set.id ? 'none' : 'transform 0.2s var(--ease)'}
-				onpointerdown={(e) => swipeStart(e, set.id)}
-				onpointermove={(e) => swipeMove(e, set.id)}
-				onpointerup={() => swipeEnd(set.id)}
-				onpointercancel={() => swipeEnd(set.id)}
-				onclickcapture={(e) => {
-					if (openSwipeId === set.id && !swallowClick) {
-						openSwipeId = null;
-						e.stopPropagation();
-						e.preventDefault();
-					} else if (swallowClick) {
-						e.stopPropagation();
-						e.preventDefault();
-					}
-				}}
-				role="presentation"
-			>
-				<button
-					type="button"
-					class="type {set.type}"
-					title="Tap to change set type"
-					onclick={() => updateSet(set, { type: NEXT_TYPE[set.type] })}
-				>
-					{set.type === 'failure' ? 'F' : labels[i]}
-				</button>
-				<input
-					class="input num"
-					inputmode="decimal"
-					aria-label="Weight"
-					placeholder={kgToDisplay(p?.weightKg, unit)}
-					value={kgToDisplay(set.weightKg, unit)}
-					onfocus={selectAll}
-					onpointerup={selectAll}
-					onchange={(e) => updateSet(set, { weightKg: displayToKg(e.currentTarget.value, unit) })}
-				/>
-				<span class="unit">{unit}</span>
-				<span class="times" aria-hidden="true">×</span>
-				<input
-					class="input num"
-					class:need={needReps === set.id}
-					aria-invalid={needReps === set.id}
-					inputmode="numeric"
-					aria-label="Reps"
-					placeholder={p?.reps?.toString() ?? ''}
-					value={set.reps ?? ''}
-					onfocus={selectAll}
-					onpointerup={selectAll}
-					oninput={() => {
-						if (needReps === set.id) needReps = null;
-					}}
-					onchange={(e) => updateSet(set, { reps: parseCount(e.currentTarget.value) })}
-				/>
-				<button
-					type="button"
-					class="rate"
-					aria-label={set.rating ? `Set rating: ${ratingLabel(set.rating)}` : 'Rate set'}
-					onpointerdown={() => rateDown(set)}
-					onpointerup={rateUp}
-					onpointerleave={rateUp}
-					oncontextmenu={(e) => e.preventDefault()}
-					onclick={() => {
-						if (rateHeld) {
-							rateHeld = false;
-							return;
-						}
-						cycleRating(set);
-					}}
-				>
-					{#each RATINGS as r (r.value)}<i class:on={!!set.rating && r.value <= set.rating}></i>{/each}
-					{#if rateTip?.id === set.id}
-						<span class="rate-tip" style:color={ratingColor(rateTip.rating)}>{ratingLabel(rateTip.rating) || 'Cleared'}</span>
-					{/if}
-				</button>
-				<button
-					type="button"
-					class="prev num"
-					style:color={p?.rating ? ratingColor(p.rating) : null}
-					disabled={!p || set.completed}
-					onclick={() => p && updateSet(set, { weightKg: p.weightKg, reps: p.reps })}
-				>
-					{p ? setSummary(p, unit) : '—'}
-				</button>
-				<button
-					type="button"
-					class="check"
-					aria-label={set.completed ? 'Mark set not done' : 'Complete set'}
-					aria-pressed={set.completed}
-					onclick={() => toggle(set, i)}
-				>
-					<Icon name="check" size={20} />
-				</button>
-			</div>
-			</div>
+			<SetRow
+				{set}
+				label={labels[i]}
+				prev={we.previous?.sets[i] ?? null}
+				{unit}
+				{rows}
+				onupdate={(patch) => updateSet(set, patch)}
+				ondelete={() => (confirmSetId = set.id)}
+			/>
 		{/each}
 	</div>
 
@@ -425,13 +224,13 @@
 	<footer>
 		<div class="tools">
 			{#each setupTags as t (t.label)}
-				<button type="button" class="tag" aria-label="Edit setup: {t.label} {t.value}" onclick={openSetup}>
+				<button type="button" class="tag" aria-label="Edit setup: {t.label} {t.value}" onclick={() => setupSheet?.show()}>
 					<span>{t.label}</span><b>{t.value}</b>
 				</button>
 			{/each}
 		</div>
 		<div class="foot-btns">
-			<button type="button" class="icon-sq" aria-label="Setup: cable height, seat, support" onclick={openSetup}>
+			<button type="button" class="icon-sq" aria-label="Setup: cable height, seat, support" onclick={() => setupSheet?.show()}>
 				<Icon name="sliders" size={18} />
 			</button>
 			<button type="button" class="icon-sq" aria-label="Add" aria-haspopup="dialog" onclick={() => (addOpen = true)}>
@@ -459,40 +258,7 @@
 	{/snippet}
 </Sheet>
 
-<Sheet bind:open={setupOpen} title="Setup · {we.name}">
-	<form
-		class="stack"
-		id="setup-{we.id}"
-		onsubmit={(e) => {
-			e.preventDefault();
-			updateExercise({
-				cableHeight: draftCable.trim() || null,
-				seatHeight: draftSeat.trim() || null,
-				support: draftSupport.trim() || null
-			});
-			setupOpen = false;
-		}}
-	>
-		<p class="muted">Kept with this exercise, so it shows next time too.</p>
-		<div class="grid3">
-			<label class="field">
-				Cable
-				<input inputmode="numeric" maxlength="3" data-autofocus bind:value={draftCable} />
-			</label>
-			<label class="field">
-				Seat
-				<input inputmode="numeric" maxlength="3" bind:value={draftSeat} />
-			</label>
-			<label class="field">
-				Support
-				<input maxlength="20" placeholder="e.g. 30°" bind:value={draftSupport} />
-			</label>
-		</div>
-	</form>
-	{#snippet footer()}
-		<button type="submit" form="setup-{we.id}" class="btn primary block">Save</button>
-	{/snippet}
-</Sheet>
+<SetupSheet bind:this={setupSheet} {we} onsave={updateExercise} />
 
 <Sheet bind:open={addOpen} title={we.name}>
 	<div class="stack">
@@ -603,144 +369,9 @@
 		border-bottom-color: var(--lime);
 		outline: none;
 	}
-	.row .input:nth-of-type(2) {
-		padding-left: 0.1rem;
-		text-align: left;
-	}
-	.times {
-		justify-self: end;
-	}
-	.unit,
-	.times {
-		font-size: 0.78rem;
-		color: var(--steel);
-	}
-	.note {
-		margin-bottom: 0.4rem;
-		font-size: 0.85rem;
-		font-style: italic;
-		color: var(--ink-2);
-	}
 	.sets {
 		display: grid;
 		gap: 0.05rem;
-	}
-	.row {
-		display: grid;
-		grid-template-columns: 1.4rem 2.6rem 1.2rem 0.7rem 1.8rem auto 1fr 2.4rem;
-		align-items: center;
-		gap: 0.15rem;
-		padding: 0.02rem 0;
-		border-radius: var(--radius-sm);
-		position: relative;
-	}
-	.row.rated {
-		box-shadow: inset 4px 0 0 var(--rate);
-	}
-	.row.done {
-		background: var(--done);
-		animation: sweep 0.45s var(--ease);
-	}
-	.row .input.need {
-		border-color: var(--danger);
-		background: color-mix(in srgb, var(--danger) 14%, transparent);
-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 35%, transparent);
-	}
-	.row.shake {
-		animation: shake 0.4s;
-	}
-	.type {
-		justify-self: start;
-		width: 1.4rem;
-		height: 32px;
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--steel);
-		font: inherit;
-		font-weight: 850;
-		cursor: pointer;
-	}
-	.type.warmup {
-		color: var(--warn-ink);
-		background: var(--warn-bg);
-	}
-	.type.failure {
-		color: var(--danger);
-		background: var(--fail-bg);
-	}
-	.rate {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		margin-left: 0.3rem;
-		padding: 0.5rem 0.3rem;
-		border: 0;
-		background: none;
-		cursor: pointer;
-	}
-	.rate {
-		position: relative;
-		touch-action: manipulation;
-		-webkit-user-select: none;
-		user-select: none;
-	}
-	.rate-tip {
-		position: absolute;
-		right: 100%;
-		top: 50%;
-		transform: translateY(-50%);
-		margin-right: 0.15rem;
-		padding: 0.1rem 0.5rem;
-		border-radius: 999px;
-		border: 1px solid var(--line-strong);
-		background: var(--surface);
-		font-size: 0.72rem;
-		font-weight: 750;
-		white-space: nowrap;
-		pointer-events: none;
-	}
-	.rate i {
-		display: block;
-		width: 9px;
-		height: 7px;
-		border: 1.2px solid var(--ink);
-		border-radius: 2px;
-		transform: skewX(-18deg);
-	}
-	.rate i.on {
-		background: var(--rate);
-		border-color: var(--rate);
-	}
-	.swipe {
-		position: relative;
-		overflow: hidden;
-		border-radius: var(--radius-sm);
-	}
-	.del {
-		position: absolute;
-		inset: 0 0 0 auto;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.3rem;
-		padding: 0;
-		border: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		background: var(--danger);
-		color: var(--paper);
-		font: inherit;
-		font-size: 0.8rem;
-		font-weight: 700;
-		visibility: hidden;
-		cursor: pointer;
-	}
-	.swipe.moved .del {
-		visibility: visible;
-	}
-	.row {
-		touch-action: pan-y;
 	}
 	.confirm-text {
 		margin: 0;
@@ -750,59 +381,6 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
-	}
-	.prev {
-		overflow: hidden;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--steel);
-		font: inherit;
-		font-size: 0.75rem;
-		text-align: right;
-		padding-right: 0.4rem;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		cursor: pointer;
-	}
-	.prev:disabled {
-		cursor: default;
-	}
-	.row .input {
-		min-height: 32px;
-		padding: 0.1rem 0.35rem 0.1rem 0;
-		text-align: right;
-		font-weight: 750;
-		background: transparent;
-		border-color: transparent;
-		box-shadow: none;
-	}
-	.row .input:focus {
-		border-color: var(--lime);
-		box-shadow: none;
-	}
-	.check {
-		display: grid;
-		place-items: center;
-		justify-self: end;
-		height: 32px;
-		border: 1.5px solid var(--line-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		color: var(--line-strong);
-		cursor: pointer;
-		transition:
-			background-color 0.15s,
-			color 0.15s,
-			transform 0.1s;
-	}
-	.check:active {
-		transform: scale(0.92);
-	}
-	.check[aria-pressed='true'] {
-		background: var(--ok);
-		border-color: var(--ok);
-		color: var(--chrome);
 	}
 	footer {
 		display: flex;
@@ -865,14 +443,6 @@
 		color: var(--ink);
 		background: var(--paper-2);
 	}
-	.grid3 {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 0.6rem;
-	}
-	.grid3 input {
-		text-align: center;
-	}
 	.last-note {
 		margin: 0.55rem 0 0;
 		padding: 0.45rem 0.55rem;
@@ -899,18 +469,5 @@
 		justify-content: flex-start;
 		gap: 0.75rem;
 		padding-left: 1rem;
-	}
-	@keyframes sweep {
-		from {
-			background: linear-gradient(90deg, var(--ok) 0%, var(--done) 100%);
-		}
-	}
-	@keyframes shake {
-		25% {
-			transform: translateX(-5px);
-		}
-		75% {
-			transform: translateX(5px);
-		}
 	}
 </style>
