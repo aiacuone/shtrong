@@ -1,4 +1,5 @@
 import { error, redirect, type Handle } from '@sveltejs/kit';
+import { setSecurityHeaders } from '$lib/server/headers';
 import { SESSION_COOKIE, clearSessionCookie, setSessionCookie, validateSession } from '$lib/server/auth';
 
 const PUBLIC_PATHS = ['/login', '/login/google', '/login/google/callback'];
@@ -30,5 +31,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(303, '/login');
 	}
 
-	return resolve(event);
+	const response = await resolve(event);
+	setSecurityHeaders(response.headers, event.url.protocol === 'https:');
+	return response;
 };
