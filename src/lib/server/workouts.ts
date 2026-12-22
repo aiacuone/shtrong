@@ -2,9 +2,9 @@ import { error } from '@sveltejs/kit';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { RATING_MAX } from '$lib/format';
 import { HIT_BY_KEY } from '$lib/hit';
-import type { HitLogData, SetType, WorkoutExerciseState, WorkoutState } from '$lib/types';
+import type { HitLogData, SetType, WorkoutState } from '$lib/types';
 import { db, schema } from './db';
-import { exerciseHistory, exerciseRating, loadSetsAndHits } from './history';
+import { exerciseRating, loadSetsAndHits, previousSessions } from './history';
 import { routineItems } from './routines';
 import { getPrefs } from './util';
 
@@ -54,20 +54,13 @@ export async function getWorkoutState(
 	const rows = await workoutExercises(w.id);
 	const { sets, hits } = await loadSetsAndHits(rows.map((r) => r.we.id));
 
-	const previous = new Map<string, WorkoutExerciseState['previous']>();
-	if (opts.withPrevious ?? w.status === 'in_progress') {
-		const ids = [...new Set(rows.map((r) => r.we.exerciseId))];
-		await Promise.all(
-			ids.map(async (exerciseId) => {
-				const [last] = await exerciseHistory(userId, exerciseId, {
-					excludeWorkoutId: w.id,
-					limit: 1,
-					routineId: w.routineId
-				});
-				previous.set(exerciseId, last ? { date: last.date, sets: last.sets, hits: last.hits, notes: last.notes } : null);
+	const withPrevious = opts.withPrevious ?? w.status === 'in_progress';
+	const previous = withPrevious
+		? await previousSessions(userId, [...new Set(rows.map((r) => r.we.exerciseId))], {
+				excludeWorkoutId: w.id,
+				routineId: w.routineId
 			})
-		);
-	}
+		: null;
 
 	return {
 		id: w.id,
@@ -99,7 +92,7 @@ export async function getWorkoutState(
 			restSec,
 			sets: sets.get(we.id) ?? [],
 			hits: hits.get(we.id) ?? [],
-			previous: previous.get(we.exerciseId) ?? null
+			previous: previous?.get(we.exerciseId) ?? null
 		}))
 	};
 }

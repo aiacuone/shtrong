@@ -1,7 +1,11 @@
 import { toast } from '$lib/toast.svelte';
-import type { WorkoutState } from '$lib/types';
+import type { WorkoutExerciseState, WorkoutState } from '$lib/types';
 
 type Ended = (status: 'completed' | 'discarded', workoutId: string) => void;
+/** Most saves leave out each exercise's `previous`, because the client already has it. */
+type LeanState = Omit<WorkoutState, 'exercises'> & {
+	exercises: (Omit<WorkoutExerciseState, 'previous'> & Partial<Pick<WorkoutExerciseState, 'previous'>>)[];
+};
 type Op = { op: string; [k: string]: unknown };
 
 export class WorkoutSession {
@@ -17,6 +21,8 @@ export class WorkoutSession {
 	#ended = false;
 	/** Set when a snapshot arrived while a field was focused, so the next idle poll still applies it. */
 	#forceNext = false;
+	/** Last session per exercise id, kept from full snapshots to fill in lean ones. */
+	#previous = new Map<string, WorkoutExerciseState['previous']>();
 
 	constructor(initial: WorkoutState, onEnded: Ended) {
 		this.#onEnded = onEnded;
@@ -29,8 +35,19 @@ export class WorkoutSession {
 
 	apply(next: WorkoutState) {
 		this.state = next;
+		for (const e of next.exercises) this.#previous.set(e.exerciseId, e.previous);
 		this.offsetMs = new Date(next.serverNow).getTime() - Date.now();
 		this.syncedAt = Date.now();
+	}
+
+	/** Fill in `previous` on a save response. Null when an exercise is unknown here, e.g. added on another device. */
+	#complete(body: LeanState): WorkoutState | null {
+		for (const e of body.exercises) if (e.previous !== undefined) this.#previous.set(e.exerciseId, e.previous);
+		if (body.exercises.some((e) => !this.#previous.has(e.exerciseId))) return null;
+		return {
+			...body,
+			exercises: body.exercises.map((e) => ({ ...e, previous: this.#previous.get(e.exerciseId) ?? null }))
+		};
 	}
 
 	#end(status: 'completed' | 'discarded') {
@@ -52,7 +69,7 @@ export class WorkoutSession {
 		this.#lastEdit = Date.now();
 		const run = async () => {
 			try {
-				const res = await fetch(`/api/workouts/${this.state.id}/ops`, {
+				const res = await fetch(`/api/workouts/${this.state.id}/ops?lean=1`, {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify(op)
@@ -74,7 +91,11 @@ export class WorkoutSession {
 				}
 				// Later queued edits would be clobbered by this snapshot; the last one applies.
 				// Skip while a field is focused — the poll applies once the user is not typing.
-				if (this.pending === 1 && !this.#editingField()) this.apply(body);
+				const next = this.#complete(body);
+				if (this.pending === 1 && !this.#editingField()) {
+					if (next) this.apply(next);
+					else await this.refresh(true);
+				}
 			} catch {
 				const message = 'Connection lost — change not saved. Retrying on next sync.';
 				this.error = message;

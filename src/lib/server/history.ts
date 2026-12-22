@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
-import type { HitLogView, HitView, Session, SetView } from '$lib/types';
+import type { HitLogView, HitView, Session, SetView, WorkoutExerciseState } from '$lib/types';
 import { e1rm } from '$lib/units';
 import { db, schema } from './db';
 
@@ -113,6 +113,61 @@ export async function exerciseHistory(
 		if (scoped.length) return scoped;
 	}
 	return exerciseHistoryRows(userId, exerciseId, opts, null);
+}
+
+/**
+ * The latest completed session of each exercise, for the "last time" column. One query for all of them.
+ * Prefers the same routine; exercises never done in it fall back to any routine.
+ */
+export async function previousSessions(
+	userId: string,
+	exerciseIds: string[],
+	opts: { excludeWorkoutId: string; routineId: string | null }
+): Promise<Map<string, WorkoutExerciseState['previous']>> {
+	const map = new Map<string, WorkoutExerciseState['previous']>(exerciseIds.map((id) => [id, null]));
+	if (!exerciseIds.length) return map;
+
+	const latest = (ids: string[], routineId: string | null) =>
+		db
+			.selectDistinctOn([schema.workoutExercise.exerciseId], {
+				exerciseId: schema.workoutExercise.exerciseId,
+				weId: schema.workoutExercise.id,
+				notes: schema.workoutExercise.notes,
+				startedAt: schema.workout.startedAt
+			})
+			.from(schema.workoutExercise)
+			.innerJoin(schema.workout, eq(schema.workout.id, schema.workoutExercise.workoutId))
+			.where(
+				and(
+					eq(schema.workout.userId, userId),
+					eq(schema.workout.status, 'completed'),
+					ne(schema.workout.id, opts.excludeWorkoutId),
+					inArray(schema.workoutExercise.exerciseId, ids),
+					...(routineId ? [eq(schema.workout.routineId, routineId)] : [])
+				)
+			)
+			.orderBy(
+				asc(schema.workoutExercise.exerciseId),
+				desc(schema.workout.startedAt),
+				asc(schema.workoutExercise.position)
+			);
+
+	const rows = await latest(exerciseIds, opts.routineId);
+	if (opts.routineId) {
+		const found = new Set(rows.map((r) => r.exerciseId));
+		const missing = exerciseIds.filter((id) => !found.has(id));
+		if (missing.length) rows.push(...(await latest(missing, null)));
+	}
+
+	const { sets, hits } = await loadSetsAndHits(rows.map((r) => r.weId));
+	for (const r of rows)
+		map.set(r.exerciseId, {
+			date: r.startedAt.toISOString(),
+			sets: sets.get(r.weId) ?? [],
+			hits: hits.get(r.weId) ?? [],
+			notes: r.notes
+		});
+	return map;
 }
 
 async function exerciseHistoryRows(

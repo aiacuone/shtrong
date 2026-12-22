@@ -6,11 +6,20 @@ import { listCompletedWorkouts } from '$lib/server/workout-list';
 import type { Actions, PageServerLoad } from './$types';
 
 const QUICK_START_MAX = 4;
+const RECENT_MAX = 3;
+/** The stats tile counts over at most this many of the latest workouts. */
+const STATS_MAX = 60;
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const user = requireUser(locals);
-	const [recent, routines, [latestBf], [latestWeight]] = await Promise.all([
-		listCompletedWorkouts(user.id, 60),
+	const [recent, starts, routines, [latestBf], [latestWeight]] = await Promise.all([
+		listCompletedWorkouts(user.id, RECENT_MAX),
+		db
+			.select({ startedAt: schema.workout.startedAt })
+			.from(schema.workout)
+			.where(and(eq(schema.workout.userId, user.id), eq(schema.workout.status, 'completed')))
+			.orderBy(desc(schema.workout.startedAt))
+			.limit(STATS_MAX),
 		listRoutines(user.id),
 		db
 			.select({
@@ -32,17 +41,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.limit(1)
 	]);
 
-	const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
-	const days = new Set(recent.map((w) => w.startedAt.slice(0, 10)));
+	const WEEK = 7 * 24 * 3600 * 1000;
+	const now = Date.now();
+	const times = starts.map((w) => w.startedAt.getTime());
 	const weeks: number[] = [];
 	for (let i = 7; i >= 0; i--) {
-		const end = Date.now() - i * 7 * 24 * 3600 * 1000;
-		const start = end - 7 * 24 * 3600 * 1000;
-		weeks.push(recent.filter((w) => +new Date(w.startedAt) > start && +new Date(w.startedAt) <= end).length);
+		const end = now - i * WEEK;
+		weeks.push(times.filter((t) => t > end - WEEK && t <= end).length);
 	}
 
 	return {
-		recent: recent.slice(0, 3),
+		recent,
 		routines: [
 			...routines
 				.filter((r) => r.quickStartPos != null)
@@ -55,9 +64,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		latestBf: latestBf ?? null,
 		latestWeight: latestWeight ?? null,
 		stats: {
-			thisWeek: recent.filter((w) => +new Date(w.startedAt) > weekAgo).length,
-			total: recent.length,
-			days: days.size,
+			thisWeek: times.filter((t) => t > now - WEEK).length,
+			total: times.length,
 			weeks
 		}
 	};
