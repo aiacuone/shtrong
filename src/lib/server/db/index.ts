@@ -23,7 +23,7 @@ async function connect(): Promise<Db> {
 		db = pg as unknown as Db;
 	} else {
 		const dir = env.PGLITE_DIR || './data/pglite';
-		mkdirSync(dir, { recursive: true });
+		if (!dir.startsWith('memory://')) mkdirSync(dir, { recursive: true });
 		const client = await PGlite.create(dir);
 		db = drizzlePglite(client, { schema });
 		await migratePglite(db, { migrationsFolder: MIGRATIONS });
