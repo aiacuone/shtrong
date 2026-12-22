@@ -14,12 +14,33 @@ const MIGRATIONS = 'drizzle';
 
 type Db = ReturnType<typeof drizzlePglite<typeof schema>>;
 
+/**
+ * adapter-node emits this once the last request is done. PGlite keeps a timer running, so without an
+ * explicit close and exit the process never ends and systemd kills it after 90 seconds.
+ */
+function closeOnShutdown(close: () => Promise<void>) {
+	process.once('sveltekit:shutdown', async () => {
+		setTimeout(() => {
+			console.error('Database did not close in 10 seconds; exiting anyway');
+			process.exit(1);
+		}, 10_000);
+		try {
+			await close();
+			process.exit(0);
+		} catch (e) {
+			console.error('Could not close the database', e);
+			process.exit(1);
+		}
+	});
+}
+
 async function connect(): Promise<Db> {
 	let db: Db;
 	if (env.DATABASE_URL) {
 		const client = postgres(env.DATABASE_URL, { max: 10 });
 		const pg = drizzlePostgres(client, { schema });
 		await migratePostgres(pg, { migrationsFolder: MIGRATIONS });
+		closeOnShutdown(() => client.end({ timeout: 5 }));
 		db = pg as unknown as Db;
 	} else {
 		const dir = env.PGLITE_DIR || './data/pglite';
@@ -27,6 +48,7 @@ async function connect(): Promise<Db> {
 		const client = await PGlite.create(dir);
 		db = drizzlePglite(client, { schema });
 		await migratePglite(db, { migrationsFolder: MIGRATIONS });
+		closeOnShutdown(() => client.close());
 	}
 
 	await db
